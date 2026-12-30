@@ -11,7 +11,7 @@ import * as z from "zod"
 import { Wallet, Loader2, Mail, Lock, Eye, EyeOff } from "lucide-react"
 import { useAuth } from "@/firebase"
 import { explain } from "@/lib/operations"
-import { signInWithEmailAndPassword } from "firebase/auth"
+import { signInWithEmailAndPassword, sendPasswordResetEmail } from "firebase/auth"
 import { Button } from "@/components/ui/button"
 import {
   Form,
@@ -142,6 +142,20 @@ export default function LoginPage() {
                 Cadastre-se
               </Link>
             </div>
+            <Button type="button" variant="link" disabled={isLoading} onClick={async () => {
+              if (!await form.trigger("email")) return form.setFocus("email")
+              setIsLoading(true)
+              try {
+                await sendPasswordResetEmail(auth, form.getValues("email"))
+              } catch (err) {
+                if ((err as {code?:string}).code !== "auth/user-not-found") {
+                  toast({ title: "Não foi possível enviar. Tente novamente mais tarde." })
+                  return
+                }
+              } finally { setIsLoading(false) }
+              toast({ title: "Se houver uma conta, enviaremos um link para redefinir a senha." })
+            }}>Esqueci minha senha</Button>
+            <Link href="/privacidade" className="underline text-sm">Privacidade e dados</Link>
             <InstallButton />
           </CardFooter>
         </Card>

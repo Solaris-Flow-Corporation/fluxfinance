@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Abra [localhost na porta 9002](http://localhost:9002). O cliente tenta usar a configuração do Firebase App Hosting e recorre a `src/firebase/config.ts`. **O servidor de desenvolvimento usa o projeto configurado por padrão.** Para testar sem gravar dados reais, use as suítes abaixo. Para desenvolvimento interativo, configure um projeto de homologação antes de cadastrar contas.
+Abra [localhost na porta 9002](http://localhost:9002). O padrão usa somente os emuladores. Inicie Auth e Firestore com `npx --yes firebase-tools@14.22.0 emulators:start --only auth,firestore --project demo-flux-p0` e defina `FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099` e `FIRESTORE_EMULATOR_HOST=127.0.0.1:8080` no servidor. Consulte o [guia de publicação e recuperação](docs/producao.md) antes de configurar ambientes reais.
 
 ## Verificação antes de um PR
 

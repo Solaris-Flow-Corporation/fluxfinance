@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useEffect, useMemo, useState } from "react"
 import { ArrowLeft, Download, Printer, Sparkles } from "lucide-react"
-import { useFirestore, useUser } from "@/firebase"
+import { apiHeaders, useFirestore, useUser } from "@/firebase"
 import { formatMoney, movement, summarize } from "@/lib/finance"
 import { monthlyPlan, monthStart, report, reportCsv, type Deposit } from "@/lib/reports"
 import { reportQuery } from "@/lib/contributions"
@@ -27,9 +27,8 @@ function Advice({ signals, enabled }: { signals: Indicators; enabled: boolean })
     setBusy(true)
     setError("")
     try {
-      const token = await user.getIdToken()
       const response = await fetch("/api/insights", {
-        method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+        method: "POST", headers: await apiHeaders(),
         body: JSON.stringify(signals)
       })
       if (response.status === 429) return setError("Aguarde um minuto antes de pedir outra análise.")

@@ -1,3 +1,5 @@
+import "@fontsource-variable/inter/index.css"
+import { Monitor } from "@/components/monitor"
 import { PwaProvider } from "@/components/pwa";
 import type { Metadata, Viewport } from 'next';
 import './globals.css';
@@ -34,14 +36,12 @@ export default function RootLayout({
   return (
     <html lang="pt-BR" className="dark">
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
         <meta name="mobile-web-app-capable" content="yes" />
       </head>
       <body className="font-body antialiased bg-background text-foreground min-h-screen overscroll-none">
         <FirebaseClientProvider>
           <PwaProvider>{children}</PwaProvider>
+          <Monitor />
           <Toaster />
         </FirebaseClientProvider>
       </body>

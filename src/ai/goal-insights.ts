@@ -19,7 +19,7 @@ export function guidance(data: Indicators) {
 
 // Keep identity checks separate from the generation request. Only enums reach the model.
 export async function analyze(request: Request, config: {
-  firebaseKey: string; modelKey?: string; model?: string; allow: (uid: string) => boolean
+  modelKey?: string; model?: string
 }, send: typeof fetch = fetch) {
   const token = request.headers.get("authorization")?.match(/^Bearer (\S+)$/)?.[1]
   if (!token) return { status: 401 }
@@ -30,12 +30,6 @@ export async function analyze(request: Request, config: {
     send(url, { method: "POST", headers: { "Content-Type": "application/json", ...headers },
       body: JSON.stringify(data), cache: "no-store", signal: AbortSignal.timeout(12000) })
   try {
-    const auth = await post("https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" +
-      encodeURIComponent(config.firebaseKey), { idToken: token })
-    if (!auth.ok) return { status: 401 }
-    const account = (await auth.json()).users?.[0]
-    if (!account?.localId || account.disabled) return { status: 401 }
-    if (!config.allow(account.localId)) return { status: 429 }
     const prompt = "Em português brasileiro, descreva o padrão de aportes e sugira uma ação simples de organização em até duas frases. Tendência compara o movimento líquido dos dois últimos meses fechados. Frequência conta meses com movimento líquido positivo. Não cite números, produtos financeiros, retornos ou garantias. Dados: " + JSON.stringify(parsed.data)
     const result = await post("https://generativelanguage.googleapis.com/v1beta/models/" +
       encodeURIComponent(config.model) + ":generateContent", {

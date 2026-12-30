@@ -1,6 +1,7 @@
 
 "use client"
 
+import { Verify, DeleteAccount } from "@/components/account-security"
 import { InstallButton } from "@/components/pwa"
 import { ensureProfile, explain } from "@/lib/operations"
 import * as React from "react"
@@ -42,7 +43,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   const [profileError, setProfileError] = React.useState("")
   const [retry, setRetry] = React.useState(0)
   React.useEffect(() => {
-    if (!user) return
+    if (!user?.emailVerified) return
     let active = true
     ensureProfile(firestore, user.uid).then(() => {
       if (active) setProfileError("")
@@ -53,12 +54,12 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   }, [firestore, user, retry])
 
   const goalsQuery = useMemoFirebase(() => {
-    if (!firestore || !user?.uid) return null
+    if (!firestore || !user?.emailVerified) return null
     return query(
       collection(firestore, "users", user.uid, "goals"),
       orderBy("createdAt", "desc")
     )
-  }, [firestore, user?.uid])
+  }, [firestore, user?.uid, user?.emailVerified])
 
   const { data: goals, isLoading: isGoalsLoading, error: goalsError } = useCollection<Goal>(goalsQuery)
 
@@ -77,9 +78,12 @@ export default function DashboardShell({ children }: { children: React.ReactNode
     }
   }
 
+  if (user && !user.emailVerified) return <Verify user={user}/>
+
   if (goalsError) return <main role="alert" className="p-6 text-center space-y-4">
     <p>Não foi possível carregar as metas. {explain(goalsError)}</p>
     <button className="text-primary" onClick={() => window.location.reload()}>Tentar novamente</button>
+    {user && <DeleteAccount user={user}/>}
     <button className="ml-4" onClick={handleLogout}>Sair</button>
   </main>
 
@@ -111,7 +115,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
         <div className="flex-1 flex items-center justify-end">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button className="flex items-center gap-2 outline-none group hover:bg-white/5 p-1 rounded-full transition-all">
+              <button aria-label="Perfil" className="flex items-center gap-2 outline-none group hover:bg-white/5 p-1 rounded-full transition-all">
                 <div className="text-right hidden md:block">
                   <p className="text-[10px] font-bold text-white leading-none">
                     {user.displayName || "Usuário"}
