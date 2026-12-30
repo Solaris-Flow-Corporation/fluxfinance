@@ -86,7 +86,7 @@ export function AIInsightsPanel({ transactions }: { transactions: any[] }) {
             <div className="space-y-2">
               <h4 className="text-xs font-bold uppercase tracking-wider text-accent">Sumário Geral</h4>
               <p className="text-sm text-white/90 leading-relaxed italic border-l-2 border-accent/50 pl-3">
-                "{insights.overallSummary}"
+                &quot;{insights.overallSummary}&quot;
               </p>
             </div>
 

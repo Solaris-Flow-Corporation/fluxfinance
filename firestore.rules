@@ -1,26 +1,53 @@
-
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isSignedIn() {
-      return request.auth != null;
-    }
-    function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
+    function owner(uid) {
+      return request.auth != null && request.auth.uid == uid;
     }
 
-    match /users/{userId} {
-      allow get: if isOwner(userId);
-      allow create: if isOwner(userId);
-      allow update: if isOwner(userId);
+    function cents(value, minimum) {
+      return value is int && value >= minimum && value <= 9007199254740991;
     }
 
-    match /users/{userId}/goals/{goalId} {
-      allow read, write: if isOwner(userId);
+    function validTitle(value) {
+      return value is string && value.size() >= 2 && value.size() <= 120
+        && value.matches('.*[^[:space:]].*');
     }
 
-    match /users/{userId}/contributions/{contributionId} {
-      allow read, write: if isOwner(userId);
+    match /users/{uid} {
+      allow get: if owner(uid);
+      allow create: if owner(uid)
+        && request.resource.data.keys().hasOnly(['id', 'displayName', 'email', 'createdAt'])
+        && request.resource.data.id == uid
+        && validTitle(request.resource.data.displayName)
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.createdAt == request.time;
+
+      match /goals/{goalId} {
+        allow read: if owner(uid);
+        allow create: if owner(uid)
+          && request.resource.data.keys().hasOnly(['userId', 'title', 'targetAmountCents',
+            'initialAmountCents', 'createdAt', 'updatedAt'])
+          && request.resource.data.userId == uid
+          && validTitle(request.resource.data.title)
+          && cents(request.resource.data.targetAmountCents, 1)
+          && cents(request.resource.data.initialAmountCents, 0)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.updatedAt == request.time;
+      }
+
+      match /contributions/{contributionId} {
+        allow read: if owner(uid);
+        allow create: if owner(uid)
+          && request.resource.data.keys().hasOnly(['userId', 'goalId', 'amountCents', 'date', 'createdAt'])
+          && request.resource.data.userId == uid
+          && cents(request.resource.data.amountCents, 1)
+          && request.resource.data.date == request.time
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.goalId is string
+          && request.resource.data.goalId.matches('[^/]+')
+          && exists(/databases/$(database)/documents/users/$(uid)/goals/$(request.resource.data.goalId));
+      }
     }
   }
 }

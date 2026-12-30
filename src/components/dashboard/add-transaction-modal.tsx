@@ -33,8 +33,7 @@ import {
 } from "@/components/ui/select"
 import { useToast } from "@/hooks/use-toast"
 import { useUser, useFirestore } from "@/firebase"
-import { collection, serverTimestamp } from "firebase/firestore"
-import { addDocumentNonBlocking } from "@/firebase/non-blocking-updates"
+import { addDoc, collection, serverTimestamp } from "firebase/firestore"
 
 const formSchema = z.object({
   description: z.string().min(2, "Descrição curta demais"),
@@ -73,7 +72,7 @@ export function AddTransactionModal() {
     
     const transactionsRef = collection(firestore, "users", user.uid, "transactions")
     
-    addDocumentNonBlocking(transactionsRef, {
+    addDoc(transactionsRef, {
       userId: user.uid,
       description: values.description,
       amount: amountValue,

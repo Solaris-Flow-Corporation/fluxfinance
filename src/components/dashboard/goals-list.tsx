@@ -1,17 +1,17 @@
 
 "use client"
 
+import { formatMoney, type summarize } from "@/lib/finance"
 import * as React from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
 import { Target, TrendingUp, CheckCircle2 } from "lucide-react"
 
 interface GoalsListProps {
-  goals: any[]
-  contributions: any[]
+  goals: ReturnType<typeof summarize>["rows"]
 }
 
-export function GoalsList({ goals, contributions }: GoalsListProps) {
+export function GoalsList({ goals }: GoalsListProps) {
   const [mounted, setMounted] = React.useState(false)
 
   React.useEffect(() => {
@@ -20,7 +20,7 @@ export function GoalsList({ goals, contributions }: GoalsListProps) {
 
   const formatCurrency = (value: number) => {
     if (!mounted) return "R$ --"
-    return `R$ ${value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    return formatMoney(value)
   }
 
   const formatDate = (timestamp: any) => {
@@ -44,14 +44,8 @@ export function GoalsList({ goals, contributions }: GoalsListProps) {
   return (
     <div className="grid gap-4 grid-cols-1">
       {goals.map((goal) => {
-        const goalContributions = contributions
-          .filter(c => c.goalId === goal.id)
-          .reduce((acc, curr) => acc + (Number(curr.amount) || 0), 0)
-        
-        const currentAmount = (Number(goal.initialAmount) || 0) + goalContributions
-        const targetAmount = Number(goal.targetAmount) || 1
-        const percent = Math.min((currentAmount / targetAmount) * 100, 100)
-        const isCompleted = currentAmount >= targetAmount
+        const { currentAmount, targetAmount, isCompleted } = goal
+        const percent = isCompleted ? 100 : Math.min(99, Math.floor(currentAmount / targetAmount * 100))
 
         return (
           <Card key={goal.id} className="glass-morphism border-white/5 overflow-hidden group hover:border-primary/30 transition-all duration-300">

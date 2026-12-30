@@ -34,8 +34,7 @@ import {
 } from "@/components/ui/select"
 import { useToast } from "@/hooks/use-toast"
 import { useUser, useFirestore } from "@/firebase"
-import { collection, serverTimestamp } from "firebase/firestore"
-import { addDocumentNonBlocking } from "@/firebase/non-blocking-updates"
+import { addDoc, collection, serverTimestamp } from "firebase/firestore"
 
 const formSchema = z.object({
   amount: z.string().refine((val) => !isNaN(Number(val)) && Number(val) > 0, "Valor deve ser maior que zero"),
@@ -67,7 +66,7 @@ export function AddBudgetModal() {
     const startDate = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0]
     const endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0]
 
-    addDocumentNonBlocking(budgetsRef, {
+    addDoc(budgetsRef, {
       userId: user.uid,
       categoryId: values.categoryId,
       amount: Number(values.amount),
@@ -80,6 +79,14 @@ export function AddBudgetModal() {
       setOpen(false)
       form.reset()
       toast({ title: "Orçamento definido!", description: `Limite de ${values.categoryId} atualizado.` })
+    }).catch(error => {
+      toast({
+        variant: "destructive",
+        title: "Não foi possível salvar",
+        description: error?.code === "permission-denied"
+          ? "Verifique os dados e as permissões da sua conta."
+          : "Confira sua conexão e tente novamente.",
+      })
     }).finally(() => {
       setIsSubmitting(false)
     })
