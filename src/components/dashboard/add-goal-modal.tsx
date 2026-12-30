@@ -89,6 +89,7 @@ export function AddGoalModal({ open, onOpenChange, showTrigger = true }: AddGoal
       title: values.title,
       targetAmountCents: target,
       initialAmountCents: initial,
+      contributedAmountCents: 0,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     }).then(() => {
