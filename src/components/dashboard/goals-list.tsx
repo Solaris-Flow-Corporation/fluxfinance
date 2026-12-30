@@ -2,6 +2,7 @@
 "use client"
 
 import { formatMoney, type summarize } from "@/lib/finance"
+import { GoalActions } from "./goal-actions"
 import * as React from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
@@ -58,7 +59,7 @@ export function GoalsList({ goals }: GoalsListProps) {
                   <div>
                     <CardTitle className="text-base md:text-lg font-bold text-white group-hover:text-primary transition-colors">{goal.title}</CardTitle>
                     <CardDescription className="text-[10px] md:text-xs text-muted-foreground">
-                      Criada em {formatDate(goal.createdAt)}
+                      {goal.archived && "Arquivada · "}Criada em {formatDate(goal.createdAt)}
                     </CardDescription>
                   </div>
                 </div>
@@ -92,6 +93,7 @@ export function GoalsList({ goals }: GoalsListProps) {
                     indicatorClassName={isCompleted ? "bg-accent" : "bg-primary"}
                   />
                 </div>
+                <GoalActions goal={goal} />
                 {isCompleted && (
                   <div className="pt-2 flex items-center justify-center gap-2 text-[10px] text-accent font-bold uppercase tracking-widest bg-accent/5 py-1 rounded-md">
                     <CheckCircle2 className="h-3 w-3" />

@@ -19,21 +19,48 @@ service cloud.firestore {
       allow create: if owner(uid)
         && request.resource.data.keys().hasOnly(['id', 'displayName', 'email', 'createdAt'])
         && request.resource.data.id == uid
-        && validTitle(request.resource.data.displayName)
-        && request.resource.data.email == request.auth.token.email
+        && (!request.resource.data.keys().hasAny(['email', 'displayName']) ||
+          (validTitle(request.resource.data.displayName) && request.resource.data.email == request.auth.token.email))
         && request.resource.data.createdAt == request.time;
+
+      // Auth owns email and display name. Only allow removal of stale profile copies.
+      allow update: if owner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['email', 'displayName'])
+        && !request.resource.data.keys().hasAny(['email', 'displayName']);
+
+      function delta(entry) {
+        return entry.get('kind', 'deposit') == 'deposit' ? entry.amountCents : -entry.amountCents;
+      }
+
+      function validReversal(entry, id) {
+        let path = /databases/$(database)/documents/users/$(uid)/contributions/$(entry.originalId);
+        return entry.originalId.matches('[A-Za-z0-9_-]{1,128}')
+          && id == 'rev_' + entry.originalId
+          && validTitle(entry.reason)
+          && exists(path)
+          && get(path).data.get('kind', 'deposit') == 'deposit'
+          && get(path).data.goalId == entry.goalId
+          && get(path).data.amountCents == entry.amountCents;
+      }
+
+      function validMovement(entry, id) {
+        return (entry.get('kind', 'deposit') in ['deposit', 'withdrawal']
+            && !id.matches('rev_.*')
+            && !entry.keys().hasAny(['originalId', 'reason']))
+          || (entry.get('kind', 'deposit') == 'reversal' && validReversal(entry, id));
+      }
 
       function pairedPayment(goalId, operationId) {
         let path = /databases/$(database)/documents/users/$(uid)/contributions/$(operationId);
         let entry = getAfter(path).data;
         return !exists(path) && entry.goalId == goalId
-          && request.resource.data.contributedAmountCents == resource.data.contributedAmountCents + entry.amountCents;
+          && request.resource.data.contributedAmountCents == resource.data.contributedAmountCents + delta(entry);
       }
 
       function pairedGoal(goalId, operationId) {
         let path = /databases/$(database)/documents/users/$(uid)/goals/$(goalId);
         return exists(path) && getAfter(path).data.lastOperationId == operationId
-          && getAfter(path).data.contributedAmountCents == get(path).data.contributedAmountCents + request.resource.data.amountCents;
+          && getAfter(path).data.contributedAmountCents == get(path).data.contributedAmountCents + delta(request.resource.data);
       }
 
       match /goals/{goalId} {
@@ -51,18 +78,26 @@ service cloud.firestore {
           && request.resource.data.updatedAt == request.time;
         allow update: if owner(uid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+            ['title', 'targetAmountCents', 'archived', 'updatedAt'])
+          && validTitle(request.resource.data.title)
+          && cents(request.resource.data.targetAmountCents, 1)
+          && request.resource.data.get('archived', false) is bool
+          && request.resource.data.updatedAt == request.time;
+        allow update: if owner(uid)
+          && !resource.data.get('archived', false)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
             ['contributedAmountCents', 'lastOperationId', 'updatedAt'])
           && request.resource.data.updatedAt == request.time
-          && cents(request.resource.data.contributedAmountCents, 1)
-          && cents(request.resource.data.contributedAmountCents + resource.data.initialAmountCents, 1)
-          && request.resource.data.lastOperationId.matches('[A-Za-z0-9_-]{1,128}')
+          && cents(request.resource.data.contributedAmountCents, -9007199254740991)
+          && cents(request.resource.data.contributedAmountCents + resource.data.initialAmountCents, 0)
+          && request.resource.data.lastOperationId.matches('[A-Za-z0-9_-]{1,132}')
           && pairedPayment(goalId, request.resource.data.lastOperationId);
       }
 
       match /contributions/{contributionId} {
         allow read: if owner(uid);
         allow create: if owner(uid)
-          && request.resource.data.keys().hasOnly(['userId', 'goalId', 'operationId', 'amountCents', 'date', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['userId', 'goalId', 'operationId', 'amountCents', 'date', 'createdAt', 'kind', 'originalId', 'reason'])
           && request.resource.data.userId == uid
           && cents(request.resource.data.amountCents, 1)
           && request.resource.data.date == request.time
@@ -70,6 +105,7 @@ service cloud.firestore {
           && request.resource.data.goalId is string
           && request.resource.data.goalId.matches('[^/]+')
           && request.resource.data.operationId == contributionId
+          && validMovement(request.resource.data, contributionId)
           && pairedGoal(request.resource.data.goalId, contributionId);
       }
     }

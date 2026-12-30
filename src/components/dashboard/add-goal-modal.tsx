@@ -1,7 +1,7 @@
 
 "use client"
 
-import { maskMoney, parseCents } from "@/lib/finance"
+import { parseCents } from "@/lib/finance"
 import * as React from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -27,7 +27,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { useToast } from "@/hooks/use-toast"
 import { useUser, useFirestore } from "@/firebase"
-import { addDoc, collection, serverTimestamp } from "firebase/firestore"
+import { createGoal, submitOnce, explain } from "@/lib/operations"
 
 const formSchema = z.object({
   title: z.string().trim().max(120).min(2, "Título curto demais"),
@@ -46,6 +46,7 @@ export function AddGoalModal({ open, onOpenChange, showTrigger = true }: AddGoal
   const firestore = useFirestore()
   const [internalOpen, setInternalOpen] = React.useState(false)
   const [isSubmitting, setIsSubmitting] = React.useState(false)
+  const saving = React.useRef(false)
   const { toast } = useToast()
 
   const isOpen = open !== undefined ? open : internalOpen
@@ -55,7 +56,7 @@ export function AddGoalModal({ open, onOpenChange, showTrigger = true }: AddGoal
     resolver: zodResolver(formSchema),
     defaultValues: {
       title: "",
-      targetAmount: "0,00",
+      targetAmount: "",
       initialAmount: "0,00",
     },
   })
@@ -68,7 +69,7 @@ export function AddGoalModal({ open, onOpenChange, showTrigger = true }: AddGoal
   }, [isOpen, form])
 
   function onSubmit(values: z.infer<typeof formSchema>) {
-    if (!user?.uid || !firestore) return
+    if (!user?.uid || !firestore || saving.current) return
 
     const target = parseCents(values.targetAmount)
     const initial = parseCents(values.initialAmount)
@@ -81,35 +82,26 @@ export function AddGoalModal({ open, onOpenChange, showTrigger = true }: AddGoal
       return
     }
 
+    const goal = { title: values.title, targetAmountCents: target, initialAmountCents: initial }
+    saving.current = true
     setIsSubmitting(true)
-    const goalsRef = collection(firestore, "users", user.uid, "goals")
-    
-    addDoc(goalsRef, {
-      userId: user.uid,
-      title: values.title,
-      targetAmountCents: target,
-      initialAmountCents: initial,
-      contributedAmountCents: 0,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    }).then(() => {
+    submitOnce(user.uid, goal, id => createGoal(firestore, user.uid, id, goal)).then(() => {
       setIsOpen(false)
       toast({ title: "Meta criada!", description: `${values.title} foi adicionada aos seus objetivos.` })
     }).catch(error => {
       toast({
         variant: "destructive",
         title: "Não foi possível salvar",
-        description: error?.code === "permission-denied"
-          ? "Verifique os dados e as permissões da sua conta."
-          : "Confira sua conexão e tente novamente.",
+        description: explain(error),
       })
     }).finally(() => {
+      saving.current = false
       setIsSubmitting(false)
     })
   }
 
   return (
-    <Dialog open={isOpen} onOpenChange={setIsOpen}>
+    <Dialog open={isOpen} onOpenChange={open => { if (!saving.current) setIsOpen(open) }}>
       {showTrigger && (
         <DialogTrigger asChild>
           <Button className="bg-primary glow-primary text-white hover:bg-primary/90">
@@ -149,7 +141,7 @@ export function AddGoalModal({ open, onOpenChange, showTrigger = true }: AddGoal
                   <FormControl>
                     <Input 
                       {...field} 
-                      onChange={(e) => field.onChange(maskMoney(e.target.value))}
+                      inputMode="decimal" placeholder="Ex.: 100,50" onFocus={e => e.target.select()}
                       className="bg-white/5 border-white/10" 
                     />
                   </FormControl>
@@ -166,7 +158,7 @@ export function AddGoalModal({ open, onOpenChange, showTrigger = true }: AddGoal
                   <FormControl>
                     <Input 
                       {...field} 
-                      onChange={(e) => field.onChange(maskMoney(e.target.value))}
+                      inputMode="decimal" placeholder="Ex.: 100,50" onFocus={e => e.target.select()}
                       className="bg-white/5 border-white/10" 
                     />
                   </FormControl>

@@ -45,7 +45,7 @@ test("projeção exige histórico, inclui meses vazios e responde à tendência"
   assert.equal(r.active, 4)
   assert.equal(r.signals.frequency, "intermitente")
   assert.equal(r.average, 550)
-  assert.match(guidance(r.signals), /meses sem aportes/)
+  assert.match(guidance(r.signals), /meses sem movimento líquido positivo/)
   assert.equal(report(now, 3, [], []).signals.progress, "sem metas")
 })
 
@@ -90,4 +90,13 @@ test("análise local continua disponível sem chave, com erro externo ou respost
   assert.equal((await analyze(request(), config, async () => { throw Error() })).status, 502)
   assert.equal((await analyze(request(), config, async url => url.includes("lookup") ? auth() : answer("Deposite R$ 300."))).status, 502)
   assert.ok(guidance(signals).length > 10)
+})
+
+test("CSV e relatório mostram movimento líquido negativo e deixam metas arquivadas fora do plano", () => {
+  const r = report(now,3,[{...goals[0],archived:true}],[
+    {date:now,goalId:"a",cents:150},{date:now,goalId:"a",outflow:true,cents:201}
+  ])
+  assert.equal(r.total,-51)
+  assert.equal(r.plans.length,0)
+  assert.match(reportCsv(r.rows),/;2;-0,51$/)
 })

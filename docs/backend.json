@@ -1,4 +1,3 @@
-
 {
   "entities": {
     "User": {
@@ -10,13 +9,6 @@
         "id": {
           "type": "string"
         },
-        "displayName": {
-          "type": "string"
-        },
-        "email": {
-          "type": "string",
-          "format": "email"
-        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -24,8 +16,6 @@
       },
       "required": [
         "id",
-        "displayName",
-        "email",
         "createdAt"
       ]
     },
@@ -47,7 +37,7 @@
         },
         "contributedAmountCents": {
           "type": "integer",
-          "description": "Sum of contributions, excluding the initial amount."
+          "description": "Net movements excluding the opening balance. The combined balance must remain nonnegative."
         },
         "lastOperationId": {
           "type": "string"
@@ -70,6 +60,10 @@
         "updatedAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "archived": {
+          "type": "boolean",
+          "default": false
         }
       },
       "required": [
@@ -112,6 +106,21 @@
         "createdAt": {
           "type": "string",
           "format": "date-time"
+        },
+        "kind": {
+          "enum": [
+            "deposit",
+            "withdrawal",
+            "reversal"
+          ],
+          "default": "deposit"
+        },
+        "originalId": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 120
         }
       },
       "required": [

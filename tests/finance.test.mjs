@@ -51,3 +51,45 @@ test("dashboard consolidado independe da página de aportes e conta só metas em
   assert.equal(totals.target, 200)
   assert.throws(() => summarize([{ id: "old", initialAmountCents: 0, targetAmountCents: 200 }]))
 })
+
+test("digitação e colagem em reais preservam o valor e rejeitam sinais e formatos inválidos", () => {
+  for (const [input, cents] of [["R$ 100",10000],["100,5",10050],["1.234,56",123456],["0,01",1],["  R$ 5,20 ",520]]) {
+    assert.equal(parseCents(input), cents)
+  }
+  for (const input of ["-50,00","R$ -100","1,999","12.34","12 reais","1e3","1,000.00",""]) {
+    assert.ok(Number.isNaN(parseCents(input)))
+  }
+})
+
+test("totais descontam retiradas e estornos, preservando o saldo arquivado", () => {
+  const goals = [{ id:"g", initialAmountCents: 500, targetAmountCents: 600, archived:true }]
+  const entries = [{goalId:"g",amountCents:100},{goalId:"g",amountCents:100,kind:"reversal"},
+    {goalId:"g",amountCents:400,kind:"withdrawal"}]
+  const summary = summarize(goals, entries)
+  assert.equal(summary.saved,100)
+  assert.equal(summary.target,0)
+  assert.equal(summary.active,0)
+  assert.equal(summarize([{...goals[0],contributedAmountCents:-400}]).saved,100)
+  assert.throws(() => summarize([{...goals[0],contributedAmountCents:-501}]))
+})
+
+test("reenvio após falha usa o mesmo ID por conta e libera nova operação após confirmação", async () => {
+  const { submitOnce } = await import("../src/lib/operations.ts")
+  const storage = new Map()
+  Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{
+    getItem: k => storage.get(k), setItem: (k,v) => storage.set(k,v), removeItem:k=>storage.delete(k)
+  }})
+  const ids = []
+  const send = async id => { ids.push(id) }
+  const intent = { goalId:"g",amountCents:200 }
+  try {
+    await assert.rejects(submitOnce("alice",intent,async id => { ids.push(id); throw Error("offline") }))
+    await submitOnce("bob",intent,send)
+    await submitOnce("alice",intent,send)
+    await submitOnce("alice",intent,send)
+    assert.equal(ids[0],ids[2])
+    assert.notEqual(ids[0],ids[1])
+    assert.notEqual(ids[0],ids[3])
+    assert.equal(storage.size,0)
+  } finally { delete globalThis.localStorage }
+})

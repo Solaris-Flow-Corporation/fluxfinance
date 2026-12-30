@@ -59,7 +59,7 @@ export function DashboardOverview({ goals }: DashboardOverviewProps) {
         </Card>
         <Card className="glass-morphism border-white/5">
           <CardHeader className="flex flex-row items-center justify-between pb-1 space-y-0 px-4 pt-4 md:px-6 md:pt-6">
-            <CardTitle className="text-[9px] md:text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Meta Geral</CardTitle>
+            <CardTitle className="text-[9px] md:text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Objetivo sem arquivadas</CardTitle>
             <Target className="h-3.5 w-3.5 md:h-4 md:w-4 text-primary" />
           </CardHeader>
           <CardContent className="px-4 pb-4 md:px-6 md:pb-6">
@@ -80,7 +80,11 @@ export function DashboardOverview({ goals }: DashboardOverviewProps) {
       </div>
 
       <div className="max-w-3xl mx-auto w-full">
-        <GoalsList goals={totals.rows} />
+        <GoalsList goals={totals.rows.filter(g => !g.archived)} />
+        {totals.rows.some(g => g.archived) && <details className="mt-6">
+          <summary className="cursor-pointer mb-3">Metas arquivadas · saldo incluído no total guardado</summary>
+          <GoalsList goals={totals.rows.filter(g => g.archived)} />
+        </details>}
       </div>
     </div>
   )

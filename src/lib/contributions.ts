@@ -3,8 +3,9 @@ import {
   type Firestore, type QueryDocumentSnapshot, type Timestamp
 } from "firebase/firestore"
 
-export type Payment = { goalId: string; amountCents: number; operationId: string }
-export type HistoryEntry = { goalId: string; amountCents?: number; amount?: number; date: Timestamp }
+type Details = { kind?: "deposit" | "withdrawal" | "reversal"; originalId?: string; reason?: string }
+export type Payment = Details & { goalId: string; amountCents: number; operationId: string }
+export type HistoryEntry = Details & { goalId: string; amountCents?: number; amount?: number; date: Timestamp }
 
 export const pageSize = 20
 
@@ -16,10 +17,13 @@ export function historyPage(db: Firestore, uid: string, cursor?: QueryDocumentSn
 export async function recordPayment(db: Firestore, uid: string, payment: Payment) {
   const { goalId, amountCents, operationId } = payment
   if (!Number.isSafeInteger(amountCents) || amountCents <= 0) throw new RangeError("Valor inválido")
+  const delta = payment.kind === "withdrawal" || payment.kind === "reversal" ? -amountCents : amountCents
   const entry = doc(db, "users", uid, "contributions", operationId)
   const goal = doc(db, "users", uid, "goals", goalId)
   function matches(data: Record<string, unknown>) {
-    if (data.goalId !== goalId || data.amountCents !== amountCents || data.operationId !== operationId) {
+    if (data.goalId !== goalId || data.amountCents !== amountCents || data.operationId !== operationId ||
+        (data.kind ?? "deposit") !== (payment.kind ?? "deposit") ||
+        data.originalId !== payment.originalId || data.reason !== payment.reason) {
       throw new Error("Operação divergente")
     }
   }
@@ -30,7 +34,7 @@ export async function recordPayment(db: Firestore, uid: string, payment: Payment
       if (existing.exists()) return matches(existing.data())
       tx.set(entry, { ...payment, userId: uid, date: serverTimestamp(), createdAt: serverTimestamp() })
       tx.update(goal, {
-        contributedAmountCents: increment(amountCents),
+        contributedAmountCents: increment(delta),
         lastOperationId: operationId,
         updatedAt: serverTimestamp()
       })

@@ -11,10 +11,10 @@ export type Indicators = z.infer<typeof indicators>
 export function guidance(data: Indicators) {
   if (data.progress === "sem metas") return "Crie uma meta para acompanhar seu progresso por mês."
   if (data.progress === "concluída") return "Objetivo alcançado. Revise suas prioridades antes de definir uma nova meta."
-  if (data.frequency === "sem aportes") return "Ainda não há aportes nos meses encerrados. Escolha uma data e um valor inicial que caiba no seu orçamento."
-  if (data.frequency === "intermitente") return "Houve meses sem aportes. Experimente dividir o valor mensal em parcelas menores e criar um lembrete."
-  if (data.trend === "queda") return "Você manteve a frequência, mas reduziu o último aporte mensal. Simule um prazo maior se precisar de mais folga."
-  return "Você fez aportes em todos os meses encerrados. Compare sua média com o plano mensal e ajuste o prazo se necessário."
+  if (data.frequency === "sem aportes") return "Não houve meses com movimento líquido positivo. Escolha uma data e um valor inicial que caiba no seu orçamento."
+  if (data.frequency === "intermitente") return "Houve meses sem movimento líquido positivo. Experimente dividir o valor mensal em parcelas menores e criar um lembrete."
+  if (data.trend === "queda") return "Você manteve a frequência, mas reduziu o movimento líquido mensal. Simule um prazo maior se precisar de mais folga."
+  return "Você teve movimento líquido positivo em todos os meses encerrados. Compare sua média com o plano mensal e ajuste o prazo se necessário."
 }
 
 // Keep identity checks separate from the generation request. Only enums reach the model.
@@ -36,7 +36,7 @@ export async function analyze(request: Request, config: {
     const account = (await auth.json()).users?.[0]
     if (!account?.localId || account.disabled) return { status: 401 }
     if (!config.allow(account.localId)) return { status: 429 }
-    const prompt = "Em português brasileiro, descreva o padrão de aportes e sugira uma ação simples de organização em até duas frases. Tendência compara os dois últimos meses fechados. Não cite números, produtos financeiros, retornos ou garantias. Dados: " + JSON.stringify(parsed.data)
+    const prompt = "Em português brasileiro, descreva o padrão de aportes e sugira uma ação simples de organização em até duas frases. Tendência compara o movimento líquido dos dois últimos meses fechados. Frequência conta meses com movimento líquido positivo. Não cite números, produtos financeiros, retornos ou garantias. Dados: " + JSON.stringify(parsed.data)
     const result = await post("https://generativelanguage.googleapis.com/v1beta/models/" +
       encodeURIComponent(config.model) + ":generateContent", {
         contents: [{ parts: [{ text: prompt }] }],

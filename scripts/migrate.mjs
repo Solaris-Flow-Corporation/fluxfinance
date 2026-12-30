@@ -1,5 +1,5 @@
 import { Firestore } from "@google-cloud/firestore"
-import { readCents } from "../src/lib/finance.ts"
+import { movement, readCents } from "../src/lib/finance.ts"
 
 const [projectId, mode] = process.argv.slice(2)
 if (!projectId || projectId.startsWith("-") || (mode && mode !== "--apply")) {
@@ -21,23 +21,24 @@ async function scan(write) {
         const legacy = doc.get(key)
         const current = doc.get(field)
         const cents = readCents(current, legacy, key === "initialAmount")
-        if (legacy !== undefined && cents !== readCents(undefined, legacy, key === "initialAmount")) {
+        // Edited targets can legitimately differ from the original legacy value.
+        if (key !== "targetAmount" && legacy !== undefined && cents !== readCents(undefined, legacy, key === "initialAmount")) {
           throw new Error("Campos divergentes em " + doc.ref.path)
         }
         if (key === "amount") {
           const id = doc.get("goalId")
           if (typeof id !== "string" || !id || id.includes("/")) throw new Error("Meta inválida em " + doc.ref.path)
           const path = doc.ref.parent.parent.path + "/goals/" + id
-          totals.set(path, (totals.get(path) ?? 0) + cents)
+          totals.set(path, (totals.get(path) ?? 0n) + BigInt(movement(doc.data())))
         }
-        sums[key] += BigInt(cents)
+        sums[key] += BigInt(key === "amount" ? movement(doc.data()) : cents)
         if (current === undefined) patch[field] = cents
       }
       if (collection === "goals") {
-        const total = totals.get(doc.ref.path) ?? 0
+        const total = Number(totals.get(doc.ref.path) ?? 0n)
         totals.delete(doc.ref.path)
         const initial = patch.initialAmountCents ?? doc.get("initialAmountCents")
-        if (!Number.isSafeInteger(total + initial)) throw new Error("Limite excedido em " + doc.ref.path)
+        if (!Number.isSafeInteger(total) || total + initial < 0 || !Number.isSafeInteger(total + initial)) throw new Error("Limite excedido em " + doc.ref.path)
         if (doc.get("contributedAmountCents") !== total) patch.contributedAmountCents = total
       }
       if (Object.keys(patch).length) {

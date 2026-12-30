@@ -10,7 +10,7 @@ import * as z from "zod"
 import { Wallet, Loader2, Mail, Lock, User, Eye, EyeOff } from "lucide-react"
 import { useAuth, useFirestore } from "@/firebase"
 import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth"
-import { setDoc, doc, serverTimestamp } from "firebase/firestore"
+import { ensureProfile, explain } from "@/lib/operations"
 import { Button } from "@/components/ui/button"
 import {
   Form,
@@ -60,27 +60,20 @@ export default function RegisterPage() {
         displayName: values.name
       })
 
-      // Salva os dados do usuário no Firestore
-      const userRef = doc(firestore, "users", user.uid)
-      await setDoc(userRef, {
-        id: user.uid,
-        displayName: values.name,
-        email: user.email,
-        createdAt: serverTimestamp(),
-      }, { merge: true })
+      await ensureProfile(firestore, user.uid)
 
       toast({
         title: "Conta criada!",
         description: `Bem-vindo ao Flux Finance, ${values.name}.`,
       })
       router.push("/")
-    } catch (error: any) {
-      console.error(error)
+    } catch (error) {
       toast({
         variant: "destructive",
-        title: "Erro no cadastro",
-        description: created ? "A conta foi criada, mas o perfil não foi salvo." : "Não foi possível criar sua conta. Confira os dados.",
+        title: created ? "Conta criada com perfil incompleto" : "Erro no cadastro",
+        description: created ? "Confira o nome nas configurações. O cadastro será sincronizado ao entrar." : explain(error),
       })
+      if (created) router.replace("/")
     } finally {
       setIsLoading(false)
     }

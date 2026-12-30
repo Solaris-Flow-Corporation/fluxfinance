@@ -1,6 +1,7 @@
 export type Goal = {
   id: string
   title: string
+  archived?: boolean
   contributedAmountCents?: number
   createdAt?: unknown
   targetAmount?: number
@@ -10,6 +11,7 @@ export type Goal = {
 }
 
 export type Contribution = {
+  kind?: "deposit" | "withdrawal" | "reversal"
   goalId: string
   amount?: number
   amountCents?: number
@@ -23,8 +25,10 @@ export function maskMoney(input: string) {
 }
 
 export function parseCents(input: string) {
-  if (!/^(?:\d{1,3}(?:\.\d{3})*|\d+),\d{2}$/.test(input)) return NaN
-  const cents = Number(input.replace(/[.,]/g, ""))
+  // Read typed and pasted amounts as reais. Never silently remove signs or extra decimals.
+  const match = /^(?:R\$\s*)?(\d+|\d{1,3}(?:\.\d{3})+)(?:,(\d{1,2}))?$/.exec(input.trim())
+  if (!match || input.length > 40) return NaN
+  const cents = Number(match[1].replaceAll(".", "") + (match[2] ?? "").padEnd(2, "0"))
   return Number.isSafeInteger(cents) ? cents : NaN
 }
 
@@ -50,9 +54,17 @@ export function readCents(cents: unknown, legacy: unknown, allowZero = false) {
   return checked(value)
 }
 
+export function movement(entry: Contribution) {
+  const amount = readCents(entry.amountCents, entry.amount)
+  if (entry.kind === "withdrawal" || entry.kind === "reversal") return -amount
+  if (entry.kind && entry.kind !== "deposit") throw new RangeError("Movimento inválido")
+  return amount
+}
+
 export function formatContribution(entry: Contribution) {
   try {
-    return "+ " + formatMoney(readCents(entry.amountCents, entry.amount))
+    const delta = movement(entry)
+    return (delta < 0 ? "− " : "+ ") + formatMoney(Math.abs(delta))
   } catch (error) {
     if (error instanceof RangeError) return "Valor inválido"
     throw error
@@ -64,22 +76,22 @@ export function summarize(goals: Goal[], contributions?: Contribution[]) {
   let saved = 0
   let target = 0
   for (const c of contributions ?? []) {
-    const amount = readCents(c.amountCents, c.amount)
-    saved = checked(saved + amount)
-    amounts.set(c.goalId, checked((amounts.get(c.goalId) ?? 0) + amount))
+    const total = (amounts.get(c.goalId) ?? 0) + movement(c)
+    if (!Number.isSafeInteger(total)) throw new RangeError("Saldo inválido")
+    amounts.set(c.goalId, total)
   }
   const rows = goals.map(goal => {
     const initial = readCents(goal.initialAmountCents, goal.initialAmount, true)
     const targetAmount = readCents(goal.targetAmountCents, goal.targetAmount)
     const contributed = contributions
       ? amounts.get(goal.id) ?? 0
-      : readCents(goal.contributedAmountCents, undefined, true)
+      : goal.contributedAmountCents
+    if (typeof contributed !== "number" || !Number.isSafeInteger(contributed)) throw new RangeError("Saldo inválido")
     const currentAmount = checked(initial + contributed)
-    if (!contributions) saved = checked(saved + contributed)
-    saved = checked(saved + initial)
-    target = checked(target + targetAmount)
+    saved = checked(saved + currentAmount)
+    if (!goal.archived) target = checked(target + targetAmount)
     const isCompleted = currentAmount >= targetAmount
     return { ...goal, currentAmount, targetAmount, isCompleted }
   })
-  return { rows, saved, target, active: rows.filter(row => !row.isCompleted).length }
+  return { rows, saved, target, active: rows.filter(row => !row.archived && !row.isCompleted).length }
 }

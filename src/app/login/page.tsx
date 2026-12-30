@@ -10,6 +10,7 @@ import { useForm } from "react-hook-form"
 import * as z from "zod"
 import { Wallet, Loader2, Mail, Lock, Eye, EyeOff } from "lucide-react"
 import { useAuth } from "@/firebase"
+import { explain } from "@/lib/operations"
 import { signInWithEmailAndPassword } from "firebase/auth"
 import { Button } from "@/components/ui/button"
 import {
@@ -49,12 +50,11 @@ export default function LoginPage() {
     try {
       await signInWithEmailAndPassword(auth, values.email, values.password)
       router.push("/")
-    } catch (error: any) {
-      console.error(error)
+    } catch (error) {
       toast({
         variant: "destructive",
         title: "Erro no login",
-        description: "E-mail ou senha incorretos.",
+        description: explain(error),
       })
     } finally {
       setIsLoading(false)
