@@ -73,3 +73,11 @@
 .safe-padding-bottom {
   padding-bottom: env(safe-area-inset-bottom);
 }
+
+.flux-nav {
+  padding-bottom: env(safe-area-inset-bottom);
+  height: calc(5rem + env(safe-area-inset-bottom));
+}
+@media (min-width: 768px) {
+  .flux-nav { height: calc(4rem + env(safe-area-inset-bottom)); }
+}

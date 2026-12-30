@@ -1,6 +1,7 @@
 
 "use client"
 
+import { InstallButton } from "@/components/pwa"
 import * as React from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { useUser, useAuth, useFirestore, useCollection, useMemoFirebase } from "@/firebase"
@@ -72,7 +73,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-background overflow-x-hidden relative">
-      <header className="flex h-16 shrink-0 items-center border-b border-white/5 px-4 md:px-8 sticky top-0 bg-background/80 backdrop-blur-md z-50">
+      <header style={{ paddingTop: "env(safe-area-inset-top)", height: "calc(4rem + env(safe-area-inset-top))" }} className="flex h-16 shrink-0 items-center border-b border-white/5 px-4 md:px-8 sticky top-0 bg-background/80 backdrop-blur-md z-50">
         <div className="flex-1 flex items-center">
           <div className="flex items-center gap-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-white shadow-lg shadow-primary/20">
@@ -111,6 +112,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56 glass-morphism border-white/10 text-white" sideOffset={8}>
               <DropdownMenuLabel className="font-headline text-xs">Minha Conta</DropdownMenuLabel>
+              <InstallButton />
               <DropdownMenuSeparator className="bg-white/10" />
               <DropdownMenuItem 
                 onSelect={() => setIsProfileModalOpen(true)}
@@ -157,7 +159,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
       />
 
       {/* Fixed Bottom Nav */}
-      <nav className="fixed bottom-0 left-0 right-0 bg-card/90 backdrop-blur-xl border-t border-white/5 h-20 z-50 px-6 flex items-center justify-center shadow-[0_-10px_40px_-15px_rgba(0,0,0,0.5)] md:h-16">
+      <nav className="flux-nav fixed bottom-0 left-0 right-0 bg-card/90 backdrop-blur-xl border-t border-white/5 h-20 z-50 px-6 flex items-center justify-center shadow-[0_-10px_40px_-15px_rgba(0,0,0,0.5)] md:h-16">
         <div className="max-w-[400px] w-full flex items-center justify-between gap-4">
           <button 
             onClick={() => router.push("/")}

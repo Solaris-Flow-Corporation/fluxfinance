@@ -1,3 +1,5 @@
+> Documento histórico de planejamento. Para a arquitetura atual do Flux Finance, consulte o [README](../README.md).
+
 # **App Name**: Meu Bolso
 
 ## Core Features:

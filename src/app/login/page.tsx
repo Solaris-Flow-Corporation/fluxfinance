@@ -1,6 +1,7 @@
 
 "use client"
 
+import { InstallButton } from "@/components/pwa"
 import * as React from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
@@ -141,6 +142,7 @@ export default function LoginPage() {
                 Cadastre-se
               </Link>
             </div>
+            <InstallButton />
           </CardFooter>
         </Card>
       </div>
