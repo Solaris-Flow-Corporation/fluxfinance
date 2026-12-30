@@ -13,7 +13,7 @@ const env = await initializeTestEnvironment({
 })
 after(() => env.cleanup())
 await env.clearFirestore()
-const db = env.authenticatedContext("alice", { email: "alice@example.org" }).firestore()
+const db = env.authenticatedContext("alice", { email: "alice@example.org", email_verified: true }).firestore()
 const goal = doc(db, "users/alice/goals/g")
 const contribution = doc(db, "users/alice/contributions/c")
 const fields = { userId: "alice", createdAt: serverTimestamp() }
@@ -30,7 +30,7 @@ test("cadastro, meta e aporte válidos", async () => {
 })
 
 test("isolamento, inclusive para usuários sem login", async () => {
-  for (const context of [env.unauthenticatedContext(), env.authenticatedContext("bob")]) {
+  for (const context of [env.unauthenticatedContext(), env.authenticatedContext("bob", {email_verified:true})]) {
     const other = context.firestore()
     await assertFails(getDoc(doc(other, goal.path)))
     await assertFails(getDoc(doc(other, contribution.path)))
@@ -104,7 +104,7 @@ test("paginação usa o documento como desempate quando as datas coincidem", asy
     }
     await batch.commit()
   })
-  const other = env.authenticatedContext("bob").firestore()
+  const other = env.authenticatedContext("bob", {email_verified:true}).firestore()
   const ids = []
   let cursor
   for (const expected of [21, 21, 3]) {
@@ -126,7 +126,7 @@ test("relatório inclui somente o intervalo solicitado e respeita o titular", as
       await setDoc(doc(admin, "users/carol/contributions/" + id), { date })
     }
   })
-  const own = env.authenticatedContext("carol").firestore()
+  const own = env.authenticatedContext("carol", {email_verified:true}).firestore()
   const result = await getDocs(reportQuery(own, "carol", start, end))
   assert.deepEqual(result.docs.map(d => d.id), ["start"])
   await assertFails(getDocs(reportQuery(db, "carol", start, end)))
@@ -134,7 +134,7 @@ test("relatório inclui somente o intervalo solicitado e respeita o titular", as
 
 test("recupera perfil incompleto e remove cópias antigas dos campos do Auth", async () => {
   const { ensureProfile } = await import("../src/lib/operations.ts")
-  const fresh = env.authenticatedContext("new-user").firestore()
+  const fresh = env.authenticatedContext("new-user", {email_verified:true}).firestore()
   await ensureProfile(fresh, "new-user")
   await ensureProfile(fresh, "new-user")
   assert.equal((await getDoc(doc(fresh,"users/new-user"))).data().id, "new-user")
@@ -189,4 +189,28 @@ test("retiradas concorrentes não podem gastar o mesmo saldo duas vezes", async 
     recordPayment(db,"alice",{goalId:"race",amountCents:75,kind:"withdrawal",operationId})))
   assert.equal(results.filter(r=>r.status==="fulfilled").length,1)
   assert.equal((await getDoc(ref)).data().contributedAmountCents,-75)
+})
+
+test("exige verificação e bloqueia acesso durante exclusão", async () => {
+  const unverified = env.authenticatedContext("alice", { email_verified: false }).firestore()
+  await assertFails(getDoc(doc(unverified, "users/alice/goals/g")))
+  await assertFails(setDoc(doc(db, "_limits/alice"), { insights: 0 }))
+  await assertFails(setDoc(doc(db, "_deletions/alice"), { pending: false }))
+  await env.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(), "_deletions/alice"), { pending:true }))
+  await assertFails(getDoc(goal))
+  await assertFails(setDoc(doc(db, "users/alice/goals/blocked"), target))
+})
+
+test("limite distribuído admite apenas um pedido simultâneo por conta e recurso", async () => {
+  const { initializeApp, deleteApp } = await import("firebase-admin/app")
+  const { getFirestore } = await import("firebase-admin/firestore")
+  const { reserve } = await import("../src/server/controls.ts")
+  const apps = ["one","two"].map(name => initializeApp({ projectId },name))
+  try {
+    const [a,b] = apps.map(app => getFirestore(app))
+    const results = await Promise.all([reserve(a,"a","events"), reserve(b,"a","events")])
+    assert.deepEqual(results.sort(), [false,true])
+    assert.equal(await reserve(b,"b","events"), true)
+    assert.equal(await reserve(a,"a","insights"), true)
+  } finally { await Promise.all(apps.map(app => deleteApp(app))) }
 })

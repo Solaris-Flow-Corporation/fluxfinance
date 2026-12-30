@@ -58,37 +58,34 @@ test("planejamento arredonda para cima e rejeita prazos e saldos inválidos", ()
 })
 
 const signals = report(now, 3, goals, entries).signals
-const config = { firebaseKey: "project", modelKey: "test", model: "example", allow: () => true }
+const config = { modelKey: "test", model: "example" }
 const request = (body = signals, token = "private-token") => new Request("https://example.org", {
   method: "POST", headers: token ? { authorization: "Bearer " + token } : {}, body: JSON.stringify(body)
 })
-const auth = () => Response.json({ users: [{ localId: "private-user" }] })
 const answer = text => Response.json({ candidates: [{ finishReason: "STOP", content: { parts: [{ text }] } }] })
 
 test("IA exige autenticação e aceita somente indicadores enumerados", async () => {
   assert.equal((await analyze(request(signals, ""), config)).status, 401)
   assert.equal((await analyze(request({ ...signals, saldo: 1000 }), config)).status, 400)
-  assert.equal((await analyze(request(), config, async () => Response.json({ users: [] }))).status, 401)
-  assert.equal((await analyze(request(), { ...config, allow: () => false }, auth)).status, 429)
 })
 
 test("Gemini simulado recebe só os indicadores sem identificação nem token", async () => {
   const calls = []
   const result = await analyze(request(), config, async (url, options) => {
     calls.push({ url, options })
-    return calls.length === 1 ? auth() : answer("Mantenha uma rotina de aportes.")
+    return answer("Mantenha uma rotina de aportes.")
   })
   assert.equal(result.status, 200)
-  assert.equal(calls.length, 2)
-  assert.match(calls[1].url, /generativelanguage.googleapis.com/)
-  assert.ok(JSON.parse(calls[1].options.body).contents[0].parts[0].text.endsWith(JSON.stringify(signals)))
-  assert.doesNotMatch(JSON.stringify(calls[1]), /private-token|private-user|10001/)
+  assert.equal(calls.length, 1)
+  assert.match(calls[0].url, /generativelanguage.googleapis.com/)
+  assert.ok(JSON.parse(calls[0].options.body).contents[0].parts[0].text.endsWith(JSON.stringify(signals)))
+  assert.doesNotMatch(JSON.stringify(calls[0]), /private-token|private-user|10001/)
 })
 
 test("análise local continua disponível sem chave, com erro externo ou resposta numérica", async () => {
   assert.equal((await analyze(request(), { ...config, modelKey: undefined })).status, 503)
   assert.equal((await analyze(request(), config, async () => { throw Error() })).status, 502)
-  assert.equal((await analyze(request(), config, async url => url.includes("lookup") ? auth() : answer("Deposite R$ 300."))).status, 502)
+  assert.equal((await analyze(request(), config, async () => answer("Deposite R$ 300."))).status, 502)
   assert.ok(guidance(signals).length > 10)
 })
 

@@ -8,9 +8,9 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
 import * as z from "zod"
 import { Wallet, Loader2, Mail, Lock, User, Eye, EyeOff } from "lucide-react"
-import { useAuth, useFirestore } from "@/firebase"
-import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth"
-import { ensureProfile, explain } from "@/lib/operations"
+import { useAuth } from "@/firebase"
+import { createUserWithEmailAndPassword, updateProfile, sendEmailVerification } from "firebase/auth"
+import { explain } from "@/lib/operations"
 import { Button } from "@/components/ui/button"
 import {
   Form,
@@ -34,7 +34,6 @@ export default function RegisterPage() {
   const [isLoading, setIsLoading] = React.useState(false)
   const [showPassword, setShowPassword] = React.useState(false)
   const auth = useAuth()
-  const firestore = useFirestore()
   const router = useRouter()
   const { toast } = useToast()
 
@@ -60,7 +59,7 @@ export default function RegisterPage() {
         displayName: values.name
       })
 
-      await ensureProfile(firestore, user.uid)
+      await sendEmailVerification(user)
 
       toast({
         title: "Conta criada!",
@@ -71,7 +70,7 @@ export default function RegisterPage() {
       toast({
         variant: "destructive",
         title: created ? "Conta criada com perfil incompleto" : "Erro no cadastro",
-        description: created ? "Confira o nome nas configurações. O cadastro será sincronizado ao entrar." : explain(error),
+        description: created ? "Confira seu perfil e solicite o reenvio da verificação." : explain(error),
       })
       if (created) router.replace("/")
     } finally {
@@ -176,6 +175,7 @@ export default function RegisterPage() {
                 Faça Login
               </Link>
             </div>
+            <Link href="/privacidade" className="underline text-sm">Privacidade e dados</Link>
           </CardFooter>
         </Card>
       </div>

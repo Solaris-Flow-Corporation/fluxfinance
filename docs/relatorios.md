@@ -17,7 +17,7 @@ Cálculos, projeções, textos locais e exportações funcionam sem chave. Para 
 
 O usuário solicita a análise explicitamente. O servidor valida o token pelo Firebase Authentication do projeto e aceita apenas três categorias fechadas. O Gemini recebe frequência, tendência entre os últimos dois meses completos e estado de conclusão. O modelo não recebe nome, UID, token, títulos, datas ou quantias. A resposta é informativa e não participa de cálculos ou gravações. A API não armazena as respostas no banco. A consulta ao provedor pode ter custo e está sujeita à política de dados do serviço.
 
-O limite de uma chamada por usuário por minuto é local a cada instância do servidor. Configure também quotas no provedor antes de habilitar em produção. Se o serviço falhar, a orientação local permanece visível. Para desativar a integração, remova as variáveis e reinicie a aplicação.
+O limite de uma chamada por usuário por minuto é compartilhado entre instâncias por transação no Firestore. Configure também quotas no provedor antes de habilitar em produção. Se o serviço falhar, a orientação local permanece visível. Para desativar a integração, remova as variáveis e reinicie a aplicação.
 
 ## Verificação
 

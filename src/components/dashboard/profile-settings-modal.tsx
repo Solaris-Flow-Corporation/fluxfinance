@@ -27,6 +27,7 @@ import { Input } from "@/components/ui/input"
 import { useToast } from "@/hooks/use-toast"
 import { useAuth, useUser } from "@/firebase"
 import { explain } from "@/lib/operations"
+import { DeleteAccount } from "@/components/account-security"
 import { updateProfile, verifyBeforeUpdateEmail, updatePassword } from "firebase/auth"
 
 const profileFormSchema = z.object({
@@ -116,7 +117,7 @@ export function ProfileSettingsModal({ open, onOpenChange, showTrigger = true, t
           )}
         </DialogTrigger>
       )}
-      <DialogContent className="sm:max-w-[400px] glass-morphism border-white/10 text-white">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-[400px] glass-morphism border-white/10 text-white">
         <DialogHeader>
           <DialogTitle className="text-xl font-headline font-bold">Configurações de Perfil</DialogTitle>
           <DialogDescription className="text-muted-foreground text-xs">
@@ -194,6 +195,8 @@ export function ProfileSettingsModal({ open, onOpenChange, showTrigger = true, t
             </Button>
           </form>
         </Form>
+        {user && <DeleteAccount user={user}/>}
+        <a className="text-sm underline" href="/privacidade">Privacidade e dados</a>
       </DialogContent>
     </Dialog>
   )

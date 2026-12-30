@@ -7,12 +7,12 @@ import { readFile } from "node:fs/promises"
 import assert from "node:assert/strict"
 import { chromium } from "playwright"
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing"
-import { doc, setDoc } from "firebase/firestore"
+import { doc, setDoc, getDoc, getDocs, collection } from "firebase/firestore"
 
 test("login, relatório, projeção, filtros, CSV e PDF com Firebase emulado", async t => {
   const projectId = "demo-flux-p0"
   const origin = "http://127.0.0.1:3918"
-  const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", "3918"], { stdio: "inherit" })
+  const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", "3918"], { stdio: "inherit", env: { ...process.env, FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099", FIRESTORE_EMULATOR_HOST:"127.0.0.1:8080" } })
   t.after(async () => {
     if (server.exitCode !== null) return
     const closed = once(server, "exit")
@@ -54,18 +54,25 @@ test("login, relatório, projeção, filtros, CSV e PDF com Firebase emulado", a
   t.after(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 375, height: 820 } })
   page.setDefaultTimeout(15000)
-  await page.addInitScript(projectId => {
-    window.__FIREBASE_DEFAULTS__ = {
-      config: { apiKey: "demo", appId: "demo", projectId },
-      emulatorHosts: { auth: "127.0.0.1:9099", firestore: "127.0.0.1:8080" }
-    }
-  }, projectId)
   await page.route("**/*", route => new URL(route.request().url()).hostname === "127.0.0.1" ?
     route.continue() : route.abort())
   await page.goto(origin + "/login")
   await page.locator('input[name="email"]').fill(email)
+  const codes = async () => (await (await fetch("http://127.0.0.1:9099/emulator/v1/projects/demo-flux-p0/oobCodes")).json()).oobCodes.filter(c => c.email === email)
+  await page.getByText("Esqueci minha senha").click()
+  await page.getByText(/Se houver uma conta/).first().waitFor()
+  assert.ok((await codes()).some(c => c.requestType === "PASSWORD_RESET"))
   await page.locator('input[name="password"]').fill(password)
   await page.locator('button[type="submit"]').click()
+  await page.getByText("Confirme seu e-mail", { exact:true }).waitFor()
+  await page.getByText("Reenviar e-mail").click()
+  await page.getByText(/Confira sua caixa/).waitFor()
+  const verification = (await codes()).find(c => c.requestType === "VERIFY_EMAIL")
+  const confirmed = await fetch("http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:update?key=demo", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({oobCode: verification.oobCode})
+  })
+  assert.ok(confirmed.ok)
+  await page.getByText("Já confirmei").click()
   await page.getByRole("link", {name: "Relatórios"}).click()
   await page.getByText("Evolução mensal").waitFor()
   await page.getByRole("combobox").nth(0).selectOption("Viagem")
@@ -151,5 +158,45 @@ test("login, relatório, projeção, filtros, CSV e PDF com Firebase emulado", a
     await button("Confirmar").click()
     await page.locator("summary").waitFor({state:"hidden"})
     assert.equal(await page.getByText("Curso",{exact:true}).count(),1)
+  })
+
+  await t.test("monitor envia só a categoria e limita eventos por usuário", async () => {
+    const pending = page.waitForResponse(r => r.url() === origin + "/api/events")
+    await page.evaluate(() => window.dispatchEvent(new ErrorEvent("error", { message: "saldo confidencial" })))
+    const response = await pending
+    assert.equal(response.status(),204)
+    assert.equal(response.request().postData(),null)
+    const headers = response.request().headers()
+    assert.equal(headers["x-flux-event"], "client_error")
+    const send = code => fetch(origin + "/api/events", {
+      method:"POST", headers:{ Authorization:headers.authorization, "X-Flux-Event":code }
+    })
+    assert.equal((await send("texto livre")).status,400)
+    assert.equal((await send("client_error")).status,429)
+  })
+
+  await t.test("exclusão autenticada remove apenas a conta selecionada", async () => {
+    await env.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(), "users/control"), { safe:true }))
+    const denied = await fetch(origin + "/api/account", {method:"DELETE", headers:{"X-Confirm-Delete":"EXCLUIR"}})
+    assert.equal(denied.status,401)
+    await page.getByRole("button",{name:"Perfil",exact:true}).click()
+    await page.getByText("Configurações",{exact:true}).click()
+    await page.getByText("Excluir conta",{exact:true}).click()
+    await page.getByLabel("Digite EXCLUIR").fill("EXCLUIR")
+    await page.getByLabel("Senha atual").fill(password)
+    const result = page.waitForResponse(r => r.url() === origin + "/api/account")
+    await page.getByText("Excluir definitivamente").click()
+    assert.equal((await result).status(),204)
+    await page.waitForURL(origin + "/login")
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore()
+      assert.equal((await getDoc(doc(db,"users",localId))).exists(),false)
+      for (const name of ["goals","contributions"]) assert.ok((await getDocs(collection(db,"users",localId,name))).empty)
+      assert.ok((await getDoc(doc(db,"users/control"))).exists())
+    })
+    const login = await fetch("http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo", {
+      method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ email, password })
+    })
+    assert.equal(login.status,400)
   })
 })
