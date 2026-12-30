@@ -42,6 +42,8 @@ O dashboard acompanha os saldos consolidados das metas. O histórico consulta 20
 
 ## Instalação e publicação
 
+- [Relatórios, projeções e configuração opcional do Gemini](docs/relatorios.md)
+
 - [Instalação da PWA, verificações e publicação pelo GitHub Actions](docs/operacao.md)
 - [Migração em centavos, saldos consolidados e regras do Firestore](docs/finance-p0.md)
 - [Modelo de dados](docs/backend.json)

@@ -1,10 +1,11 @@
 
 "use client"
 
+import Link from "next/link"
 import { formatMoney, summarize, type Goal } from "@/lib/finance"
 import * as React from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Target, Wallet, Coins } from "lucide-react"
+import { ChartColumn, Target, Wallet, Coins } from "lucide-react"
 import { GoalsList } from "./goals-list"
 
 interface DashboardOverviewProps {
@@ -42,6 +43,7 @@ export function DashboardOverview({ goals }: DashboardOverviewProps) {
         <div>
           <h2 className="text-xl md:text-3xl font-bold tracking-tight text-white font-headline">Minhas Metas</h2>
         </div>
+        <Link href="/reports" className="inline-flex items-center gap-2 text-sm font-semibold text-primary hover:underline"><ChartColumn size={18}/>Relatórios</Link>
       </div>
 
       <div className="grid gap-3 md:gap-4 grid-cols-1 sm:grid-cols-3">

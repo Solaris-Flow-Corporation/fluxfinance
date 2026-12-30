@@ -1,5 +1,5 @@
 import {
-  collection, doc, getDocFromServer, increment, limit, orderBy, query, runTransaction, serverTimestamp, startAfter,
+  collection, doc, where, getDocFromServer, increment, limit, orderBy, query, runTransaction, serverTimestamp, startAfter,
   type Firestore, type QueryDocumentSnapshot, type Timestamp
 } from "firebase/firestore"
 
@@ -42,4 +42,9 @@ export async function recordPayment(db: Firestore, uid: string, payment: Payment
     if (!committed.exists()) throw error
     matches(committed.data())
   }
+}
+
+export function reportQuery(db: Firestore, uid: string, start: Date, end: Date) {
+  return query(collection(db, "users", uid, "contributions"),
+    where("date", ">=", start), where("date", "<", end))
 }

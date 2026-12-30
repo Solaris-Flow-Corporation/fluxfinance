@@ -20,7 +20,7 @@ self.addEventListener("fetch", event => {
   const url = new URL(request.url)
   if (request.method !== "GET" || request.mode !== "navigate" ||
       url.origin !== self.location.origin ||
-      !["/", "/login", "/register", "/contributions"].includes(url.pathname)) return
+      !["/", "/login", "/register", "/contributions", "/reports"].includes(url.pathname)) return
 
   event.respondWith(fetch(request).catch(async () =>
     (await caches.match(fallback, { cacheName })) ?? Response.error()

@@ -28,7 +28,7 @@ export function useGoals() {
 }
 
 export default function DashboardShell({ children }: { children: React.ReactNode }) {
-  const history = usePathname() === "/contributions"
+  const path = usePathname()
   const { user, isUserLoading } = useUser()
   const auth = useAuth()
   const firestore = useFirestore()
@@ -163,7 +163,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
         <div className="max-w-[400px] w-full flex items-center justify-between gap-4">
           <button 
             onClick={() => router.push("/")}
-            aria-current={!history ? "page" : undefined}
+            aria-current={path === "/" ? "page" : undefined}
             className="flex flex-col items-center gap-1 text-muted-foreground hover:text-primary aria-[current=page]:text-primary transition-all active:scale-90"
           >
             <Home className="h-5 w-5 md:h-6 md:w-6" />
@@ -204,7 +204,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
 
           <button 
             onClick={() => router.push("/contributions")}
-            aria-current={history ? "page" : undefined}
+            aria-current={path === "/contributions" ? "page" : undefined}
             className="flex flex-col items-center gap-1 text-muted-foreground hover:text-primary aria-[current=page]:text-primary transition-all active:scale-90"
           >
             <Clock className="h-5 w-5 md:h-6 md:w-6" />

@@ -81,3 +81,14 @@
 @media (min-width: 768px) {
   .flux-nav { height: calc(4rem + env(safe-area-inset-bottom)); }
 }
+
+@media print {
+  body:has(.report) :is(header, nav) { display: none }
+  body:has(.report), .report, .report * {
+    color: black !important;
+    background: white !important;
+    border-color: #ddd !important;
+  }
+  .report [aria-hidden] > div { background: #444 !important; print-color-adjust: exact }
+  .report section, .report section > div { break-inside: avoid }
+}
