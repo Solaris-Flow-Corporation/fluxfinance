@@ -13,3 +13,9 @@ Metas arquivadas preservam o saldo guardado e saem do planejamento ativo. Reativ
 ## Reenvio
 
 Se a resposta se perder, confira o histórico ou a lista de metas. Repita a operação pendente com os mesmos dados, conta e navegador. O identificador fica no armazenamento local até a confirmação. Limpar esse armazenamento ou mudar de dispositivo impede recuperar a tentativa. Após o sucesso, um novo envio igual representa outra operação.
+
+## Histórico mensal
+
+Em Histórico, selecione um mês e use Filtrar. Limpar volta à primeira página com todos os meses. Os limites seguem o fuso do navegador, incluindo o primeiro dia até o início do mês seguinte, exclusivo.
+
+A página exibe até 20 lançamentos. Uma consulta adicional em tempo real busca os estornos pelo campo originalId dos aportes visíveis, inclusive fora do período. Isso adiciona leituras no Firestore. A ação de estornar aguarda confirmação do servidor. O estorno é contabilizado no mês em que foi lançado, sem alterar o valor do mês original.

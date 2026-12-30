@@ -190,3 +190,27 @@ test("retiradas concorrentes não podem gastar o mesmo saldo duas vezes", async 
   assert.equal(results.filter(r=>r.status==="fulfilled").length,1)
   assert.equal((await getDoc(ref)).data().contributedAmountCents,-75)
 })
+
+test("histórico mantém o mês na paginação e localiza estorno de outro mês", async () => {
+  const { reversalQuery } = await import("../src/lib/contributions.ts")
+  const uid = "monthly"
+  const own = env.authenticatedContext(uid).firestore()
+  await env.withSecurityRulesDisabled(async context => {
+    const admin = context.firestore()
+    const batch = writeBatch(admin)
+    const add = (id, data) => batch.set(doc(admin, "users", uid, "contributions", id), data)
+    add("before", { date: new Date(2025, 10, 30, 23, 59, 59) })
+    add("original", { date: new Date(2025, 11, 1) })
+    for (let i = 0; i < pageSize; i++) add(String(i), { date: new Date(2025, 11, 31, 23, 59, 59) })
+    add("rev_original", { date: new Date(2026, 0, 1), kind: "reversal", originalId: "original" })
+    await batch.commit()
+  })
+  const first = await getDocs(historyPage(own, uid, undefined, "2025-12"))
+  assert.equal(first.size, pageSize + 1)
+  const second = await getDocs(historyPage(own, uid, first.docs[pageSize - 1], "2025-12"))
+  assert.deepEqual(second.docs.map(d => d.id), ["original"])
+  const ids = second.docs.map(d => d.id)
+  assert.equal((await getDocs(reversalQuery(own, uid, ids))).docs[0].id, "rev_original")
+  await assertFails(getDocs(reversalQuery(db, uid, ids)))
+  assert.throws(() => historyPage(own, uid, undefined, "2025-13"), RangeError)
+})

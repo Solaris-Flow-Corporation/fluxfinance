@@ -9,8 +9,14 @@ export type HistoryEntry = Details & { goalId: string; amountCents?: number; amo
 
 export const pageSize = 20
 
-export function historyPage(db: Firestore, uid: string, cursor?: QueryDocumentSnapshot) {
-  return query(collection(db, "users", uid, "contributions"), orderBy("date", "desc"),
+export function historyPage(db: Firestore, uid: string, cursor?: QueryDocumentSnapshot, month = "") {
+  const range = []
+  if (month) {
+    if (!/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(month) || month > "9999-11") throw new RangeError("Mês inválido")
+    const [year, number] = month.split("-").map(Number)
+    range.push(where("date", ">=", new Date(year, number - 1, 1)), where("date", "<", new Date(year, number, 1)))
+  }
+  return query(collection(db, "users", uid, "contributions"), ...range, orderBy("date", "desc"),
     ...(cursor ? [startAfter(cursor)] : []), limit(pageSize + 1))
 }
 
@@ -51,4 +57,9 @@ export async function recordPayment(db: Firestore, uid: string, payment: Payment
 export function reportQuery(db: Firestore, uid: string, start: Date, end: Date) {
   return query(collection(db, "users", uid, "contributions"),
     where("date", ">=", start), where("date", "<", end))
+}
+
+// One lookup for the visible deposits, independent of the history cursor and month.
+export function reversalQuery(db: Firestore, uid: string, ids: string[]) {
+  return query(collection(db, "users", uid, "contributions"), where("originalId", "in", ids))
 }
