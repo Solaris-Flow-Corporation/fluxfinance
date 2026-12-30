@@ -10,8 +10,7 @@ import * as z from "zod"
 import { Wallet, Loader2, Mail, Lock, User, Eye, EyeOff } from "lucide-react"
 import { useAuth, useFirestore } from "@/firebase"
 import { createUserWithEmailAndPassword, updateProfile } from "firebase/auth"
-import { doc, serverTimestamp } from "firebase/firestore"
-import { setDocumentNonBlocking } from "@/firebase/non-blocking-updates"
+import { setDoc, doc, serverTimestamp } from "firebase/firestore"
 import { Button } from "@/components/ui/button"
 import {
   Form,
@@ -26,7 +25,7 @@ import { useToast } from "@/hooks/use-toast"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card"
 
 const formSchema = z.object({
-  name: z.string().min(2, "Nome deve ter pelo menos 2 caracteres"),
+  name: z.string().trim().max(120).min(2, "Nome deve ter pelo menos 2 caracteres"),
   email: z.string().email("E-mail inválido"),
   password: z.string().min(6, "A senha deve ter pelo menos 6 caracteres"),
 })
@@ -50,8 +49,10 @@ export default function RegisterPage() {
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
     setIsLoading(true)
+    let created = false
     try {
       const userCredential = await createUserWithEmailAndPassword(auth, values.email, values.password)
+      created = true
       const user = userCredential.user
 
       // Atualiza o perfil no Auth
@@ -61,10 +62,10 @@ export default function RegisterPage() {
 
       // Salva os dados do usuário no Firestore
       const userRef = doc(firestore, "users", user.uid)
-      setDocumentNonBlocking(userRef, {
+      await setDoc(userRef, {
         id: user.uid,
         displayName: values.name,
-        email: values.email,
+        email: user.email,
         createdAt: serverTimestamp(),
       }, { merge: true })
 
@@ -78,7 +79,7 @@ export default function RegisterPage() {
       toast({
         variant: "destructive",
         title: "Erro no cadastro",
-        description: "Não foi possível criar sua conta. Tente outro e-mail.",
+        description: created ? "A conta foi criada, mas o perfil não foi salvo." : "Não foi possível criar sua conta. Confira os dados.",
       })
     } finally {
       setIsLoading(false)

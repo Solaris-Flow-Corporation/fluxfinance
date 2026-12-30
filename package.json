@@ -8,8 +8,11 @@
     "genkit:watch": "genkit start -- tsx --watch src/ai/dev.ts",
     "build": "NODE_ENV=production next build",
     "start": "next start",
-    "lint": "next lint",
-    "typecheck": "tsc --noEmit"
+    "lint": "eslint src --ext .ts,.tsx",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/finance.test.mjs",
+    "test:rules": "node --test tests/rules.test.mjs",
+    "migrate": "node scripts/migrate.mjs"
   },
   "dependencies": {
     "@genkit-ai/google-genai": "^1.28.0",
@@ -55,9 +58,13 @@
     "zod": "^3.24.2"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "@google-cloud/firestore": "^7.11.6",
     "@types/node": "^20",
     "@types/react": "^19.2.1",
     "@types/react-dom": "^19.2.1",
+    "eslint": "^8.57.1",
+    "eslint-config-next": "^15.5.9",
     "genkit-cli": "^1.28.0",
     "postcss": "^8",
     "tailwindcss": "^3.4.1",

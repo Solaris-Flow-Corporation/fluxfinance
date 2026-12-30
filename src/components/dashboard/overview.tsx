@@ -1,14 +1,15 @@
 
 "use client"
 
+import { formatMoney, summarize, type Goal, type Contribution } from "@/lib/finance"
 import * as React from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Target, Wallet, Coins } from "lucide-react"
 import { GoalsList } from "./goals-list"
 
 interface DashboardOverviewProps {
-  goals: any[]
-  contributions: any[]
+  goals: Goal[]
+  contributions: Contribution[]
 }
 
 export function DashboardOverview({ goals, contributions }: DashboardOverviewProps) {
@@ -19,20 +20,21 @@ export function DashboardOverview({ goals, contributions }: DashboardOverviewPro
   }, [])
 
   const totals = React.useMemo(() => {
-    const initialSum = goals.reduce((acc, g) => acc + (Number(g.initialAmount) || 0), 0)
-    const contributionSum = contributions.reduce((acc, c) => acc + (Number(c.amount) || 0), 0)
-    const targetSum = goals.reduce((acc, g) => acc + (Number(g.targetAmount) || 0), 0)
-
-    return {
-      saved: initialSum + contributionSum,
-      target: targetSum,
-      active: goals.length
+    try {
+      return summarize(goals, contributions)
+    } catch (error) {
+      if (error instanceof RangeError) return null
+      throw error
     }
   }, [goals, contributions])
 
+  if (!totals) {
+    return <p role="alert">Saldo indisponível. Há valores inválidos ou acima do limite. Confira os registros antes de fazer novos aportes.</p>
+  }
+
   const formatCurrency = (value: number) => {
     if (!mounted) return "R$ --"
-    return `R$ ${value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    return formatMoney(value)
   }
 
   return (
@@ -77,7 +79,7 @@ export function DashboardOverview({ goals, contributions }: DashboardOverviewPro
       </div>
 
       <div className="max-w-3xl mx-auto w-full">
-        <GoalsList goals={goals} contributions={contributions} />
+        <GoalsList goals={totals.rows} />
       </div>
     </div>
   )

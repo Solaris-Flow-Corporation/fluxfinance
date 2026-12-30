@@ -1,6 +1,7 @@
 
 "use client"
 
+import { maskMoney, parseCents } from "@/lib/finance"
 import * as React from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -26,11 +27,10 @@ import {
 import { Input } from "@/components/ui/input"
 import { useToast } from "@/hooks/use-toast"
 import { useUser, useFirestore } from "@/firebase"
-import { collection, serverTimestamp } from "firebase/firestore"
-import { addDocumentNonBlocking } from "@/firebase/non-blocking-updates"
+import { addDoc, collection, serverTimestamp } from "firebase/firestore"
 
 const formSchema = z.object({
-  title: z.string().min(2, "Título curto demais"),
+  title: z.string().trim().max(120).min(2, "Título curto demais"),
   targetAmount: z.string().min(1, "Meta é obrigatória"),
   initialAmount: z.string().min(1, "Valor inicial é obrigatório"),
 })
@@ -67,40 +67,41 @@ export function AddGoalModal({ open, onOpenChange, showTrigger = true }: AddGoal
     }
   }, [isOpen, form])
 
-  const formatCurrency = (value: string) => {
-    const digits = value.replace(/\D/g, "")
-    const numberValue = parseInt(digits || "0")
-    return (numberValue / 100).toLocaleString("pt-BR", {
-      minimumFractionDigits: 2,
-    })
-  }
-
-  const parseCurrency = (value: string) => {
-    return Number(value.replace(/\./g, "").replace(",", "."))
-  }
-
   function onSubmit(values: z.infer<typeof formSchema>) {
     if (!user?.uid || !firestore) return
 
-    const target = parseCurrency(values.targetAmount)
-    if (target <= 0) {
-      form.setError("targetAmount", { message: "Valor deve ser maior que zero" })
+    const target = parseCents(values.targetAmount)
+    const initial = parseCents(values.initialAmount)
+    if (!Number.isSafeInteger(initial)) {
+      form.setError("initialAmount", { message: "Valor inicial inválido" })
+      return
+    }
+    if (!Number.isSafeInteger(target) || target <= 0) {
+      form.setError("targetAmount", { message: "Informe um valor positivo dentro do limite" })
       return
     }
 
     setIsSubmitting(true)
     const goalsRef = collection(firestore, "users", user.uid, "goals")
     
-    addDocumentNonBlocking(goalsRef, {
+    addDoc(goalsRef, {
       userId: user.uid,
       title: values.title,
-      targetAmount: target,
-      initialAmount: parseCurrency(values.initialAmount),
+      targetAmountCents: target,
+      initialAmountCents: initial,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     }).then(() => {
       setIsOpen(false)
       toast({ title: "Meta criada!", description: `${values.title} foi adicionada aos seus objetivos.` })
+    }).catch(error => {
+      toast({
+        variant: "destructive",
+        title: "Não foi possível salvar",
+        description: error?.code === "permission-denied"
+          ? "Verifique os dados e as permissões da sua conta."
+          : "Confira sua conexão e tente novamente.",
+      })
     }).finally(() => {
       setIsSubmitting(false)
     })
@@ -147,7 +148,7 @@ export function AddGoalModal({ open, onOpenChange, showTrigger = true }: AddGoal
                   <FormControl>
                     <Input 
                       {...field} 
-                      onChange={(e) => field.onChange(formatCurrency(e.target.value))}
+                      onChange={(e) => field.onChange(maskMoney(e.target.value))}
                       className="bg-white/5 border-white/10" 
                     />
                   </FormControl>
@@ -164,7 +165,7 @@ export function AddGoalModal({ open, onOpenChange, showTrigger = true }: AddGoal
                   <FormControl>
                     <Input 
                       {...field} 
-                      onChange={(e) => field.onChange(formatCurrency(e.target.value))}
+                      onChange={(e) => field.onChange(maskMoney(e.target.value))}
                       className="bg-white/5 border-white/10" 
                     />
                   </FormControl>

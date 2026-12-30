@@ -45,13 +45,13 @@
           "type": "string",
           "description": "Name of the goal (e.g., 'New Car', 'Emergency Fund')."
         },
-        "targetAmount": {
-          "type": "number",
-          "description": "The final amount the user wants to reach."
+        "targetAmountCents": {
+          "type": "integer",
+          "description": "The final amount the user wants to reach in cents."
         },
-        "initialAmount": {
-          "type": "number",
-          "description": "The amount the user already had when they created the goal."
+        "initialAmountCents": {
+          "type": "integer",
+          "description": "The amount the user already had when they created the goal, in cents."
         },
         "colorHex": {
           "type": "string"
@@ -69,8 +69,8 @@
         "id",
         "userId",
         "title",
-        "targetAmount",
-        "initialAmount",
+        "targetAmountCents",
+        "initialAmountCents",
         "createdAt",
         "updatedAt"
       ]
@@ -90,8 +90,8 @@
         "userId": {
           "type": "string"
         },
-        "amount": {
-          "type": "number"
+        "amountCents": {
+          "type": "integer"
         },
         "date": {
           "type": "string",
@@ -106,7 +106,7 @@
         "id",
         "goalId",
         "userId",
-        "amount",
+        "amountCents",
         "date",
         "createdAt"
       ]

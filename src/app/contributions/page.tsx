@@ -1,6 +1,7 @@
 
 "use client"
 
+import { formatContribution } from "@/lib/finance"
 import * as React from "react"
 import { useRouter } from "next/navigation"
 import { useUser, useAuth, useFirestore, useCollection, useMemoFirebase } from "@/firebase"
@@ -76,9 +77,6 @@ export default function ContributionsPage() {
     return isNaN(date.getTime()) ? dateValue : date.toLocaleDateString('pt-BR')
   }
 
-  const formatCurrency = (value: number) => {
-    return `R$ ${value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-  }
 
   if (isUserLoading || !user || isGoalsLoading || isContLoading) {
     return (
@@ -177,7 +175,7 @@ export default function ContributionsPage() {
                     </div>
                     <div className="text-right">
                       <span className="text-sm font-bold text-accent">
-                        + {formatCurrency(c.amount)}
+                        {formatContribution(c)}
                       </span>
                     </div>
                   </div>

@@ -1,6 +1,7 @@
 
 "use client"
 
+import { formatContribution } from "@/lib/finance"
 import * as React from "react"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { ArrowUpRight, Clock } from "lucide-react"
@@ -12,10 +13,6 @@ export function ContributionHistory({ contributions, goals }: { contributions: a
     setMounted(true)
   }, [])
 
-  const formatCurrency = (value: number) => {
-    if (!mounted) return "R$ --"
-    return `R$ ${value.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-  }
 
   const getGoalTitle = (goalId: string) => {
     return goals.find(g => g.id === goalId)?.title || "Meta Removida"
@@ -61,7 +58,7 @@ export function ContributionHistory({ contributions, goals }: { contributions: a
                 </div>
                 <div className="text-right">
                   <span className="text-xs font-bold text-white">
-                    + {formatCurrency(c.amount)}
+                    {formatContribution(c)}
                   </span>
                 </div>
               </div>

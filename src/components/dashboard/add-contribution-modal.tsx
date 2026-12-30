@@ -1,6 +1,7 @@
 
 "use client"
 
+import { maskMoney, parseCents } from "@/lib/finance"
 import * as React from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -33,8 +34,7 @@ import {
 } from "@/components/ui/select"
 import { useToast } from "@/hooks/use-toast"
 import { useUser, useFirestore } from "@/firebase"
-import { collection, serverTimestamp } from "firebase/firestore"
-import { addDocumentNonBlocking } from "@/firebase/non-blocking-updates"
+import { addDoc, collection, serverTimestamp } from "firebase/firestore"
 
 const formSchema = z.object({
   amount: z.string().min(1, "Valor é obrigatório"),
@@ -73,39 +73,35 @@ export function AddContributionModal({ goals, open, onOpenChange, showTrigger = 
     }
   }, [isOpen, form])
 
-  const formatCurrency = (value: string) => {
-    const digits = value.replace(/\D/g, "")
-    const numberValue = parseInt(digits || "0")
-    return (numberValue / 100).toLocaleString("pt-BR", {
-      minimumFractionDigits: 2,
-    })
-  }
-
-  const parseCurrency = (value: string) => {
-    return Number(value.replace(/\./g, "").replace(",", "."))
-  }
-
   function onSubmit(values: z.infer<typeof formSchema>) {
     if (!user?.uid || !firestore) return
 
-    const amount = parseCurrency(values.amount)
-    if (amount <= 0) {
-      form.setError("amount", { message: "Valor deve ser maior que zero" })
+    const amount = parseCents(values.amount)
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      form.setError("amount", { message: "Informe um valor positivo dentro do limite" })
       return
     }
 
     setIsSubmitting(true)
     const contributionsRef = collection(firestore, "users", user.uid, "contributions")
     
-    addDocumentNonBlocking(contributionsRef, {
+    addDoc(contributionsRef, {
       userId: user.uid,
       goalId: values.goalId,
-      amount: amount,
+      amountCents: amount,
       date: serverTimestamp(),
       createdAt: serverTimestamp(),
     }).then(() => {
       setIsOpen(false)
       toast({ title: "Aporte registrado!", description: "Seu progresso foi atualizado." })
+    }).catch(error => {
+      toast({
+        variant: "destructive",
+        title: "Não foi possível salvar",
+        description: error?.code === "permission-denied"
+          ? "Verifique os dados e as permissões da sua conta."
+          : "Confira sua conexão e tente novamente.",
+      })
     }).finally(() => {
       setIsSubmitting(false)
     })
@@ -161,7 +157,7 @@ export function AddContributionModal({ goals, open, onOpenChange, showTrigger = 
                   <FormControl>
                     <Input 
                       {...field} 
-                      onChange={(e) => field.onChange(formatCurrency(e.target.value))}
+                      onChange={(e) => field.onChange(maskMoney(e.target.value))}
                       className="bg-white/5 border-white/10" 
                     />
                   </FormControl>

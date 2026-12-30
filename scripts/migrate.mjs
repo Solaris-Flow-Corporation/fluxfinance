@@ -1,0 +1,50 @@
+import { Firestore } from "@google-cloud/firestore"
+import { readCents } from "../src/lib/finance.ts"
+
+const [projectId, mode] = process.argv.slice(2)
+if (!projectId || projectId.startsWith("-") || (mode && mode !== "--apply")) {
+  throw new Error("npm run migrate -- PROJECT_ID [--apply]")
+}
+const db = new Firestore({ projectId })
+const schema = { goals: ["initialAmount", "targetAmount"], contributions: ["amount"] }
+
+async function scan(write) {
+  let pending = 0
+  const sums = { initialAmount: 0n, targetAmount: 0n, amount: 0n }
+  for (const [collection, keys] of Object.entries(schema)) {
+    for await (const doc of db.collectionGroup(collection).stream()) {
+      if (!/^users\/[^/]+\/(goals|contributions)\/[^/]+$/.test(doc.ref.path)) continue
+      const patch = {}
+      for (const key of keys) {
+        const field = key + "Cents"
+        const legacy = doc.get(key)
+        const current = doc.get(field)
+        const cents = readCents(current, legacy, key === "initialAmount")
+        if (legacy !== undefined && cents !== readCents(undefined, legacy, key === "initialAmount")) {
+          throw new Error("Campos divergentes em " + doc.ref.path)
+        }
+        sums[key] += BigInt(cents)
+        if (current === undefined) patch[field] = cents
+      }
+      if (Object.keys(patch).length) {
+        pending++
+        if (write) await doc.ref.update(patch, { lastUpdateTime: doc.updateTime })
+      }
+    }
+  }
+  console.log({ projectId, write, pending, sums })
+  return { pending, sums }
+}
+
+try {
+  const before = await scan(false)
+  if (mode === "--apply" && before.pending) {
+    await scan(true)
+    const after = await scan(false)
+    if (after.pending || Object.keys(before.sums).some(k => before.sums[k] !== after.sums[k])) {
+      throw new Error("Confira gravações concorrentes e reconcilie os totais.")
+    }
+  }
+} finally {
+  await db.terminate()
+}
