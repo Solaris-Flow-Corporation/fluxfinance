@@ -1,5 +1,5 @@
-export type Deposit = { goalId: string; cents: number; date: Date }
-export type Target = { id: string; currentAmount: number; targetAmount: number }
+export type Deposit = { outflow?: boolean; goalId: string; cents: number; date: Date }
+export type Target = { archived?: boolean; id: string; currentAmount: number; targetAmount: number }
 
 function safe(value: number) {
   if (!Number.isSafeInteger(value) || value < 0) throw new RangeError("Valor inválido")
@@ -38,7 +38,7 @@ export function report(now: Date, months: number, goals: Target[], deposits: Dep
   if (![3, 6, 12].includes(months)) throw new RangeError("Período inválido")
   const start = monthStart(now, -months)
   const rows = Array.from({ length: months + 1 }, (_, i) => ({
-    date: monthStart(start, i), sum: 0, count: 0
+    date: monthStart(start, i), sum: 0, count: 0, outflow: 0
   }))
   const totals = new Map<string, number>()
   for (const d of deposits) {
@@ -46,20 +46,29 @@ export function report(now: Date, months: number, goals: Target[], deposits: Dep
     if (!Number.isFinite(d.date.getTime())) throw new RangeError("Data inválida")
     if (d.date < start || d.date > now) continue
     const row = rows[monthIndex(d.date) - monthIndex(start)]
-    row.sum = safe(row.sum + safe(d.cents))
+    const value = safe(d.cents)
+    if (d.outflow) row.outflow = safe(row.outflow + value)
+    row.sum += d.outflow ? -value : value
+    if (!Number.isSafeInteger(row.sum)) throw new RangeError("Total inválido")
     row.count++
-    totals.set(d.goalId, safe((totals.get(d.goalId) ?? 0) + d.cents))
+    const subtotal = (totals.get(d.goalId) ?? 0) + (d.outflow ? -value : value)
+    if (!Number.isSafeInteger(subtotal)) throw new RangeError("Total inválido")
+    totals.set(d.goalId, subtotal)
   }
   const closed = rows.slice(0, months).map(row => row.sum)
   const active = closed.filter(n => n > 0).length
-  const total = rows.reduce((sum, row) => safe(sum + row.sum), 0)
-  const plans = goals.filter(g => !selected || g.id === selected).map(g => ({
+  const total = rows.reduce((sum, row) => {
+    const next = sum + row.sum
+    if (!Number.isSafeInteger(next)) throw new RangeError("Total inválido")
+    return next
+  }, 0)
+  const plans = goals.filter(g => !g.archived && (!selected || g.id === selected)).map(g => ({
     id: g.id,
     remaining: Math.max(0, safe(g.targetAmount) - safe(g.currentAmount)),
     contributed: totals.get(g.id) ?? 0
   }))
   const remaining = plans.reduce((sum, plan) => safe(sum + plan.remaining), 0)
-  const pace = forecast(closed)
+  const pace = closed.some(n => n < 0) ? null : forecast(closed)
   const duration = pace && remaining ? Math.ceil(remaining / pace) : null
   const trend = closed[months - 1] - closed[months - 2]
   const signals = {
@@ -79,7 +88,7 @@ export function monthlyPlan(remaining: number, months: number) {
 export function reportCsv(rows: ReturnType<typeof report>["rows"]) {
   const data = rows.map(({date, count, sum}) => [
     date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0"), count,
-    Math.floor(sum / 100) + "," + String(sum % 100).padStart(2, "0")
+    (sum < 0 ? "-" : "") + Math.floor(Math.abs(sum) / 100) + "," + String(Math.abs(sum) % 100).padStart(2, "0")
   ].join(";"))
-  return "\uFEFFMês;Quantidade de aportes;Total (R$)\r\n" + data.join("\r\n")
+  return "\uFEFFMês;Movimentações;Total líquido (R$)\r\n" + data.join("\r\n")
 }

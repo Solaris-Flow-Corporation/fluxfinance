@@ -4,13 +4,14 @@ import Link from "next/link"
 import { useEffect, useMemo, useState } from "react"
 import { ArrowLeft, Download, Printer, Sparkles } from "lucide-react"
 import { useFirestore, useUser } from "@/firebase"
-import { formatMoney, readCents, summarize } from "@/lib/finance"
+import { formatMoney, movement, summarize } from "@/lib/finance"
 import { monthlyPlan, monthStart, report, reportCsv, type Deposit } from "@/lib/reports"
 import { reportQuery } from "@/lib/contributions"
 import { onSnapshot } from "firebase/firestore"
 import { guidance, type Indicators } from "@/ai/goal-insights"
 import { useGoals } from "../shell"
 
+const signed = (n: number) => (n < 0 ? "− " : "") + formatMoney(Math.abs(n))
 const month = (date: Date) => date.toLocaleDateString("pt-BR", { month: "short", year: "numeric" })
 const panel = "rounded-2xl border border-white/10 bg-card p-5 space-y-4"
 const field = "block mt-1 bg-black text-white border border-white/20 rounded-lg p-3 w-full"
@@ -80,7 +81,8 @@ export function Reports({ enabled }: { enabled: boolean }) {
       try {
         const entries = result.docs.map(doc => {
           const d = doc.data({ serverTimestamps: "estimate" })
-          return { date: d.date.toDate(), cents: readCents(d.amountCents, d.amount), goalId: d.goalId }
+          const delta = movement({ goalId: d.goalId, kind: d.kind, amountCents: d.amountCents, amount: d.amount })
+          return { date: d.date.toDate(), cents: Math.abs(delta), outflow: delta < 0, goalId: d.goalId }
         })
         setSnapshot({ now: new Date(), entries })
         setFailed(false)
@@ -102,7 +104,7 @@ export function Reports({ enabled }: { enabled: boolean }) {
     } catch { return null }
   }, [goals, snapshot, period, selected])
   const titles = useMemo(() => new Map(goals.map(g => [g.id, g.title])), [goals])
-  const peak = Math.max(1, ...(stats?.rows.map(r => r.sum) ?? []))
+  const peak = Math.max(1, ...(stats?.rows.map(r => Math.abs(r.sum)) ?? []))
 
   function download() {
     if (!stats) return
@@ -126,7 +128,7 @@ export function Reports({ enabled }: { enabled: boolean }) {
     <div className="grid sm:grid-cols-2 gap-3 text-sm print:hidden">
       <label>Meta<select className={field} value={selected} onChange={e => setSelected(e.target.value)}>
         <option value="">Todas as metas</option>
-        {goals.map(g => <option key={g.id} value={g.id}>{g.title}</option>)}
+        {goals.map(g => <option key={g.id} value={g.id}>{g.title}{g.archived ? " (arquivada)" : ""}</option>)}
       </select></label>
       <label>Período<select className={field} value={period} onChange={e => { setSnapshot(null); setPeriod(Number(e.target.value)) }}>
         {[3,6,12].map(n => <option value={n} key={n}>{n} meses completos + atual</option>)}
@@ -137,9 +139,9 @@ export function Reports({ enabled }: { enabled: boolean }) {
       <p className="hidden print:block">{titles.get(selected) ?? "Todas as metas"} · {month(stats.rows[0].date)} a {month(snapshot.now)}</p>
       <div className="grid gap-3 sm:grid-cols-3">
         {[
-          ["Total com o mês atual", formatMoney(stats.total)],
-          ["Média dos meses completos", formatMoney(stats.average)],
-          ["Meses completos com aportes", stats.active + " de " + period]
+          ["Total líquido com o mês atual", signed(stats.total)],
+          ["Média dos meses completos", signed(stats.average)],
+          ["Meses com saldo mensal positivo", stats.active + " de " + period]
         ].map(([label, value]) => <div key={label} className={panel}>
           <p className="text-sm text-muted-foreground">{label}</p>
           <p className="text-xl font-bold break-words">{value}</p>
@@ -147,13 +149,13 @@ export function Reports({ enabled }: { enabled: boolean }) {
       </div>
       <section className={panel}>
         <h2 className="font-semibold">Evolução mensal</h2>
-        {!stats.total && <p>Nenhum aporte no período selecionado.</p>}
+        {!stats.rows.some(row => row.count) && <p>Nenhum aporte no período selecionado.</p>}
         {stats.rows.map((r, i) => <div key={i} className="flex items-center gap-3 text-sm tabular-nums">
           <span className="w-24 shrink-0">{month(r.date)}{i === period && "*"}</span>
-          <div aria-hidden className="flex-1 bg-white/10 rounded-full"><div className="h-2 bg-primary rounded-full" style={{width: r.sum / peak * 100 + "%"}} /></div>
-          <span className="text-right">{formatMoney(r.sum)}</span>
+          <div aria-hidden className="flex-1 bg-white/10 rounded-full"><div className="h-2 bg-primary rounded-full" style={{width: Math.abs(r.sum) / peak * 100 + "%"}} /></div>
+          <span className="text-right">{signed(r.sum)}</span>
         </div>)}
-        <p className="text-xs text-muted-foreground">* Mês em andamento. A média inclui meses sem aportes e exclui o mês atual.</p>
+        <p className="text-xs text-muted-foreground">* Mês em andamento. Totais líquidos descontam retiradas e estornos. A média inclui meses sem aportes e exclui o mês atual.</p>
       </section>
       {stats.plans.length > 0 && <section className={panel}>
         <h2 className="font-semibold">Planejamento por meta</h2>
@@ -164,7 +166,7 @@ export function Reports({ enabled }: { enabled: boolean }) {
         </label>
         {stats.plans.map(plan => <div key={plan.id} className="border-t border-white/10 pt-3 space-y-1">
           <h3 className="font-medium break-words">{titles.get(plan.id)}</h3>
-          <p className="text-sm text-muted-foreground">Aportes no período · {formatMoney(plan.contributed)}</p>
+          <p className="text-sm text-muted-foreground">Movimento líquido · {signed(plan.contributed)}</p>
           <p className="text-primary font-semibold">{plan.remaining ? "Faltam " + formatMoney(plan.remaining) + " · " + formatMoney(monthlyPlan(plan.remaining, deadline)) + "/mês em " + deadline + " meses" : "Meta atingida"}</p>
         </div>)}
         {stats.remaining > 0 && <div className="rounded-xl bg-primary/10 p-4 space-y-2">
@@ -172,10 +174,10 @@ export function Reports({ enabled }: { enabled: boolean }) {
           {stats.pace && stats.duration ? <>
             <p>{formatMoney(stats.pace)}/mês · {stats.duration > 1200 ? "mais de 100 anos" : "conclusão estimada em " + month(monthStart(snapshot.now, stats.duration))}</p>
             <p className="text-xs text-muted-foreground">Estimativa por suavização exponencial dos meses completos. Supõe que os próximos aportes serão direcionados ao saldo restante, sem rendimentos.</p>
-          </> : <p>Para estimar um prazo, precisamos de aportes em pelo menos dois meses completos e de um ritmo estimado positivo.</p>}
+          </> : <p>A previsão exige dois meses completos positivos e nenhum mês encerrado negativo.</p>}
         </div>}
       </section>}
-      <Advice key={JSON.stringify([selected,period,stats.signals])} signals={stats.signals} enabled={enabled} />
+      {stats.plans.length > 0 && <Advice key={JSON.stringify([selected,period,stats.signals])} signals={stats.signals} enabled={enabled} />}
     </>}
   </div>
 }

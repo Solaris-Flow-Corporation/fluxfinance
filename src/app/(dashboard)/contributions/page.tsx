@@ -9,6 +9,7 @@ import { formatContribution } from "@/lib/finance"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Reversal } from "@/components/dashboard/reversal"
 import { useGoals } from "../shell"
 
 export default function History() {
@@ -16,6 +17,7 @@ export default function History() {
   const { user } = useUser()
   const goals = useGoals()
   const titles = React.useMemo(() => new Map(goals.map(g => [g.id, g.title])), [goals])
+  const archived = new Set(goals.filter(g => g.archived).map(g => g.id))
   const [cursors, setCursors] = React.useState<QueryDocumentSnapshot[]>([])
   const [docs, setDocs] = React.useState<QueryDocumentSnapshot[] | null>(null)
   const [failed, setFailed] = React.useState(false)
@@ -38,13 +40,15 @@ export default function History() {
   const next = docs.length > pageSize ? docs[pageSize - 1] : undefined
   const contributions = docs.slice(0, pageSize).map(doc => ({ ...doc.data() as HistoryEntry, id: doc.id }))
 
+  const reversed = new Set(contributions.filter(c => c.kind === "reversal").map(c => c.originalId))
+
   return (
     <div className="max-w-3xl mx-auto">
         <Card className="glass-morphism border-white/5 overflow-hidden">
           <CardHeader>
             <CardTitle className="text-lg font-bold text-white flex items-center gap-2">
               <Clock className="h-5 w-5 text-primary" />
-              Histórico de Aportes
+              Histórico de movimentações
             </CardTitle>
             <CardDescription className="text-xs text-muted-foreground">
               Acompanhe cada centavo investido nos seus objetivos.
@@ -63,6 +67,9 @@ export default function History() {
                         <span className="text-sm font-bold text-white group-hover:text-primary transition-colors">
                           {titles.get(c.goalId) ?? "Meta removida"}
                         </span>
+                        <span className="text-xs text-muted-foreground break-all">
+                          {c.kind === "reversal" ? "Estorno · " + c.reason : c.kind === "withdrawal" ? "Retirada" : "Aporte"}
+                        </span>
                         <div className="flex items-center gap-2 mt-0.5">
                           <Badge variant="outline" className="text-[9px] px-1.5 h-4 bg-white/5 text-muted-foreground font-normal border-white/10">
                             {c.date?.toDate().toLocaleDateString("pt-BR")}
@@ -74,6 +81,7 @@ export default function History() {
                       <span className="text-sm font-bold text-accent">
                         {formatContribution(c)}
                       </span>
+                      {reversed.has(c.id) ? <p className="text-xs">Estornado</p> : !archived.has(c.goalId) && <Reversal entry={c} title={titles.get(c.goalId) ?? "Meta"}/>}
                     </div>
                   </div>
                 ))}
@@ -81,7 +89,7 @@ export default function History() {
             ) : (
               <div className="py-20 text-center flex flex-col items-center gap-3">
                 <Coins className="h-12 w-12 text-muted-foreground/20" />
-                <p className="text-sm text-muted-foreground">Nenhum aporte realizado ainda.</p>
+                <p className="text-sm text-muted-foreground">Nenhuma movimentação ainda.</p>
               </div>
             )}
           </CardContent>

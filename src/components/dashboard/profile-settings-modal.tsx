@@ -26,12 +26,13 @@ import {
 import { Input } from "@/components/ui/input"
 import { useToast } from "@/hooks/use-toast"
 import { useAuth, useUser } from "@/firebase"
-import { updateProfile, updateEmail, updatePassword } from "firebase/auth"
+import { explain } from "@/lib/operations"
+import { updateProfile, verifyBeforeUpdateEmail, updatePassword } from "firebase/auth"
 
 const profileFormSchema = z.object({
-  name: z.string().min(2, "Nome deve ter pelo menos 2 caracteres"),
+  name: z.string().trim().max(120).min(2, "Nome deve ter pelo menos 2 caracteres"),
   email: z.string().email("E-mail inválido"),
-  password: z.string().optional(),
+  password: z.union([z.literal(""), z.string().min(6, "Use ao menos 6 caracteres")]).optional(),
 })
 
 interface ProfileSettingsModalProps {
@@ -78,36 +79,26 @@ export function ProfileSettingsModal({ open, onOpenChange, showTrigger = true, t
     }
 
     setIsLoading(true)
+    const saved: string[] = []
     try {
-      const promises = []
-
       if (values.name !== currentUser.displayName) {
-        promises.push(updateProfile(currentUser, { displayName: values.name }))
+        await updateProfile(currentUser, { displayName: values.name })
+        saved.push("Nome atualizado.")
       }
-
+      if (values.password) {
+        await updatePassword(currentUser, values.password)
+        form.setValue("password", "")
+        saved.push("Senha atualizada.")
+      }
       if (values.email !== currentUser.email) {
-        promises.push(updateEmail(currentUser, values.email))
+        await verifyBeforeUpdateEmail(currentUser, values.email)
+        saved.push("Confirme a alteração no novo e-mail e entre novamente.")
       }
-
-      if (values.password && values.password.length >= 6) {
-        promises.push(updatePassword(currentUser, values.password))
-      }
-
-      if (promises.length > 0) {
-        await Promise.all(promises)
-        toast({ title: "Sucesso", description: "Dados atualizados com sucesso!" })
-      }
-      
+      if (saved.length) toast({ title: "Perfil", description: saved.join(" ") })
       setIsOpen(false)
-    } catch (error: any) {
-      console.error("Erro ao atualizar perfil:", error)
-      let msg = "Erro ao salvar alterações."
-      if (error.code === 'auth/requires-recent-login') {
-        msg = "Por segurança, faça login novamente para alterar e-mail ou senha."
-      } else {
-        msg = error.message || msg
-      }
-      toast({ variant: "destructive", title: "Erro", description: msg })
+    } catch (error) {
+      toast({ variant: "destructive", title: saved.length ? "Alterações parciais" : "Erro ao salvar",
+        description: [...saved, explain(error)].join(" ") })
     } finally {
       setIsLoading(false)
     }

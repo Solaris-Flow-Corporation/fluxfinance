@@ -131,3 +131,62 @@ test("relatório inclui somente o intervalo solicitado e respeita o titular", as
   assert.deepEqual(result.docs.map(d => d.id), ["start"])
   await assertFails(getDocs(reportQuery(db, "carol", start, end)))
 })
+
+test("recupera perfil incompleto e remove cópias antigas dos campos do Auth", async () => {
+  const { ensureProfile } = await import("../src/lib/operations.ts")
+  const fresh = env.authenticatedContext("new-user").firestore()
+  await ensureProfile(fresh, "new-user")
+  await ensureProfile(fresh, "new-user")
+  assert.equal((await getDoc(doc(fresh,"users/new-user"))).data().id, "new-user")
+  await ensureProfile(db,"alice")
+  const ref = doc(db,"users/alice")
+  assert.equal((await getDoc(ref)).data().email, undefined)
+  await assertFails(updateDoc(ref,{id:"bob"}))
+})
+
+test("criação idempotente, edição restrita, arquivamento e reativação", async () => {
+  const { createGoal } = await import("../src/lib/operations.ts")
+  const data = {title:"Plano",initialAmountCents:500,targetAmountCents:900}
+  const ref = doc(db,"users/alice/goals/plan")
+  await createGoal(db,"alice","plan",data)
+  await createGoal(db,"alice","plan",data)
+  await assert.rejects(createGoal(db,"alice","plan",{...data,title:"Outro"}))
+  await updateDoc(ref,{title:"Viagem",targetAmountCents:901,updatedAt:serverTimestamp()})
+  for (const patch of [{initialAmountCents:0},{archived:"sim"},{targetAmountCents:0},{title:" "},{contributedAmountCents:20}]) {
+    await assertFails(updateDoc(ref,{...patch,updatedAt:serverTimestamp()}))
+  }
+  await updateDoc(ref,{archived:true,updatedAt:serverTimestamp()})
+  const entry = {goalId:"plan",operationId:"arch",amountCents:100}
+  await assert.rejects(recordPayment(db,"alice",entry),{code:"permission-denied"})
+  await updateDoc(ref,{archived:false,updatedAt:serverTimestamp()})
+  await recordPayment(db,"alice",entry)
+  assert.equal((await getDoc(ref)).data().contributedAmountCents,100)
+})
+
+test("estorno integral único com motivo obrigatório, seguido de retirada do saldo inicial", async () => {
+  const ref = doc(db,"users/alice/goals/reverse")
+  await setDoc(ref,{...target,initialAmountCents:500})
+  const payment = {goalId:"reverse",amountCents:125,operationId:"original"}
+  await recordPayment(db,"alice",payment)
+  const undo = {...payment,kind:"reversal",operationId:"rev_original",originalId:"original",reason:"Duplicado"}
+  for (const patch of [{amountCents:100},{goalId:"g"},{reason:" "},{originalId:"other"},{operationId:"rev_other"}]) {
+    await assert.rejects(recordPayment(db,"alice",{...undo,...patch}),{code:"permission-denied"})
+  }
+  await Promise.all([recordPayment(db,"alice",undo),recordPayment(db,"alice",undo)])
+  assert.equal((await getDoc(ref)).data().contributedAmountCents,0)
+  assert.equal((await getDoc(doc(db,"users/alice/contributions/original"))).data().amountCents,125)
+  const withdrawal = {...payment,operationId:"draw",kind:"withdrawal",amountCents:500}
+  await recordPayment(db,"alice",withdrawal)
+  await assert.rejects(recordPayment(db,"alice",{...withdrawal,operationId:"overflow",amountCents:1}),{code:"permission-denied"})
+  assert.equal((await getDoc(ref)).data().contributedAmountCents,-500)
+  assert.equal((await getDoc(doc(db,"users/alice/contributions/overflow"))).exists(),false)
+})
+
+test("retiradas concorrentes não podem gastar o mesmo saldo duas vezes", async () => {
+  const ref = doc(db,"users/alice/goals/race")
+  await setDoc(ref,{...target,initialAmountCents:100})
+  const results = await Promise.allSettled(["first","second"].map(operationId =>
+    recordPayment(db,"alice",{goalId:"race",amountCents:75,kind:"withdrawal",operationId})))
+  assert.equal(results.filter(r=>r.status==="fulfilled").length,1)
+  assert.equal((await getDoc(ref)).data().contributedAmountCents,-75)
+})

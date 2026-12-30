@@ -1,7 +1,7 @@
 
 "use client"
 
-import { maskMoney, parseCents } from "@/lib/finance"
+import { formatMoney, parseCents, summarize, type Goal } from "@/lib/finance"
 import * as React from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -34,8 +34,8 @@ import {
 } from "@/components/ui/select"
 import { useToast } from "@/hooks/use-toast"
 import { useUser, useFirestore } from "@/firebase"
-import { recordPayment, type Payment } from "@/lib/contributions"
-import type { Goal } from "@/lib/finance"
+import { explain, submitOnce } from "@/lib/operations"
+import { recordPayment } from "@/lib/contributions"
 
 const formSchema = z.object({
   amount: z.string().min(1, "Valor é obrigatório"),
@@ -54,7 +54,9 @@ export function AddContributionModal({ goals, open, onOpenChange, showTrigger = 
   const firestore = useFirestore()
   const [internalOpen, setInternalOpen] = React.useState(false)
   const [isSubmitting, setIsSubmitting] = React.useState(false)
-  const pending = React.useRef<Payment | null>(null)
+  const [withdraw, setWithdraw] = React.useState(false)
+  const [review, setReview] = React.useState<{goalId: string; amountCents: number} | null>(null)
+  const goal = goals.find(g => g.id === review?.goalId)
   const saving = React.useRef(false)
   const { toast } = useToast()
 
@@ -64,7 +66,7 @@ export function AddContributionModal({ goals, open, onOpenChange, showTrigger = 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      amount: "0,00",
+      amount: "",
       goalId: "",
     },
   })
@@ -72,6 +74,8 @@ export function AddContributionModal({ goals, open, onOpenChange, showTrigger = 
   // Limpa o formulário quando o modal é fechado
   React.useEffect(() => {
     if (!isOpen) {
+      setWithdraw(false)
+      setReview(null)
       form.reset()
     }
   }, [isOpen, form])
@@ -81,33 +85,37 @@ export function AddContributionModal({ goals, open, onOpenChange, showTrigger = 
 
     const amount = parseCents(values.amount)
     if (!Number.isSafeInteger(amount) || amount <= 0) {
-      form.setError("amount", { message: "Informe um valor positivo dentro do limite" })
+      form.setError("amount", { message: "Informe um valor positivo em reais, como 100 ou 100,50." })
       return
     }
 
-    const { goalId } = values
-    if (pending.current?.goalId !== goalId || pending.current.amountCents !== amount) {
-      pending.current = { goalId, amountCents: amount, operationId: crypto.randomUUID() }
-    }
+    setReview({ goalId: values.goalId, amountCents: amount })
+  }
+
+  function confirm() {
+    if (!review || !user || !goal || saving.current) return
+    const payment = { ...review, kind: withdraw ? "withdrawal" as const : "deposit" as const }
     saving.current = true
     setIsSubmitting(true)
-    recordPayment(firestore, user.uid, pending.current).then(() => {
-      pending.current = null
+    submitOnce(user.uid, payment, operationId =>
+      recordPayment(firestore, user.uid, { ...payment, operationId })
+    ).then(() => {
       setIsOpen(false)
-      toast({ title: "Aporte registrado!", description: "Seu progresso foi atualizado." })
+      toast({ title: withdraw ? "Retirada registrada!" : "Aporte registrado!" })
     }).catch(error => {
-      toast({
-        variant: "destructive",
-        title: "Não foi possível salvar",
-        description: error instanceof RangeError ? error.message : error?.code === "permission-denied"
-          ? "Verifique os dados e as permissões da sua conta."
-          : "Confira sua conexão e tente novamente.",
-      })
+      toast({ variant: "destructive", title: "Não foi possível salvar", description: explain(error) })
     }).finally(() => {
       saving.current = false
       setIsSubmitting(false)
     })
   }
+
+  let balance: number | undefined
+  if (goal) {
+    try { balance = summarize([goal]).saved } catch { balance = undefined }
+  }
+  const next = review && balance !== undefined ? balance + (withdraw ? -1 : 1) * review.amountCents : NaN
+  const valid = Number.isSafeInteger(next) && next >= 0
 
   return (
     <Dialog open={isOpen} onOpenChange={open => { if (!saving.current) setIsOpen(open) }}>
@@ -120,14 +128,31 @@ export function AddContributionModal({ goals, open, onOpenChange, showTrigger = 
       )}
       <DialogContent className="sm:max-w-[400px] glass-morphism border-white/10 text-white">
         <DialogHeader>
-          <DialogTitle className="text-xl font-headline font-bold">Adicionar Valor</DialogTitle>
+          <DialogTitle className="text-xl font-headline font-bold">{review ? "Confirme a movimentação" : "Movimentar meta"}</DialogTitle>
           <DialogDescription className="text-muted-foreground">
-            Quanto você deseja somar à sua meta hoje?
+            Confira o valor em reais antes de confirmar.
           </DialogDescription>
         </DialogHeader>
 
-        <Form {...form}>
+        {review ? (
+          <div className="space-y-4">
+            <p className="break-words">{goal?.title ?? "Meta indisponível"}</p>
+            <p className="text-xl font-bold">{withdraw ? "Retirada" : "Aporte"} de {formatMoney(review.amountCents)}</p>
+            {valid ? <p>Saldo após a operação: {formatMoney(next)}</p> :
+              <p role="alert">{next < 0 ? "Saldo insuficiente." : "Confira a meta e o limite do saldo."}</p>}
+            <div className="flex gap-3">
+              <Button disabled={isSubmitting} variant="outline" onClick={() => setReview(null)}>Voltar</Button>
+              <Button disabled={!valid || isSubmitting} onClick={confirm}>
+                {isSubmitting ? "Salvando…" : withdraw ? "Confirmar retirada" : "Confirmar aporte"}
+              </Button>
+            </div>
+          </div>
+        ) : <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 mt-4">
+            <div className="flex gap-2">
+              <Button type="button" aria-pressed={!withdraw} variant={withdraw ? "outline" : "default"} onClick={() => setWithdraw(false)}>Aporte</Button>
+              <Button type="button" aria-pressed={withdraw} variant={withdraw ? "default" : "outline"} onClick={() => setWithdraw(true)}>Retirada</Button>
+            </div>
             <FormField
               control={form.control}
               name="goalId"
@@ -155,11 +180,11 @@ export function AddContributionModal({ goals, open, onOpenChange, showTrigger = 
               name="amount"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Valor do Aporte (R$)</FormLabel>
+                  <FormLabel>Valor (R$)</FormLabel>
                   <FormControl>
                     <Input 
                       {...field} 
-                      onChange={(e) => field.onChange(maskMoney(e.target.value))}
+                      inputMode="decimal" placeholder="Ex.: 100,50"
                       className="bg-white/5 border-white/10" 
                     />
                   </FormControl>
@@ -168,10 +193,10 @@ export function AddContributionModal({ goals, open, onOpenChange, showTrigger = 
               )}
             />
             <Button type="submit" className="w-full bg-accent text-accent-foreground hover:bg-accent/90 mt-4" disabled={isSubmitting || goals.length === 0}>
-              {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : "Somar à Meta"}
+              {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : "Revisar valor"}
             </Button>
           </form>
-        </Form>
+        </Form>}
       </DialogContent>
     </Dialog>
   )

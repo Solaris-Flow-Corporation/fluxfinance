@@ -19,7 +19,7 @@ Os testes de integração usam o projeto descartável demo-flux-p0 em 127.0.0.1 
 
 As novas metas usam targetAmountCents e initialAmountCents. Aportes usam amountCents. Os valores são inteiros seguros. Os leitores dão preferência ao campo em centavos e consultam o valor antigo em reais apenas quando o campo novo está ausente. Valores inválidos tornam o saldo indisponível para evitar exibir totais incorretos.
 
-O cliente pode criar e ler metas e aportes próprios. Aportes são imutáveis. Apenas a gravação conjunta de um novo aporte permite atualizar o saldo da meta, seu último identificador de operação e a data da atualização. O cadastro cria o perfil no Firestore e a tela de preferências usa o Firebase Auth. Revise outros clientes ou integrações que dependam de edição direta antes da publicação.
+Consulte as [regras atuais de movimentação e perfil](confiabilidade.md). O saldo só muda em conjunto com um novo lançamento imutável.
 
 ## Procedimento para o responsável pelo deploy
 

@@ -2,6 +2,7 @@
 "use client"
 
 import { InstallButton } from "@/components/pwa"
+import { ensureProfile, explain } from "@/lib/operations"
 import * as React from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { useUser, useAuth, useFirestore, useCollection, useMemoFirebase } from "@/firebase"
@@ -38,6 +39,19 @@ export default function DashboardShell({ children }: { children: React.ReactNode
   const [isContributionModalOpen, setIsContributionModalOpen] = React.useState(false)
   const [isProfileModalOpen, setIsProfileModalOpen] = React.useState(false)
 
+  const [profileError, setProfileError] = React.useState("")
+  const [retry, setRetry] = React.useState(0)
+  React.useEffect(() => {
+    if (!user) return
+    let active = true
+    ensureProfile(firestore, user.uid).then(() => {
+      if (active) setProfileError("")
+    }).catch(err => {
+      if (active) setProfileError(explain(err))
+    })
+    return () => { active = false }
+  }, [firestore, user, retry])
+
   const goalsQuery = useMemoFirebase(() => {
     if (!firestore || !user?.uid) return null
     return query(
@@ -46,7 +60,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
     )
   }, [firestore, user?.uid])
 
-  const { data: goals, isLoading: isGoalsLoading } = useCollection<Goal>(goalsQuery)
+  const { data: goals, isLoading: isGoalsLoading, error: goalsError } = useCollection<Goal>(goalsQuery)
 
   React.useEffect(() => {
     if (!isUserLoading && !user) {
@@ -62,6 +76,12 @@ export default function DashboardShell({ children }: { children: React.ReactNode
       console.error("Erro ao sair:", error)
     }
   }
+
+  if (goalsError) return <main role="alert" className="p-6 text-center space-y-4">
+    <p>Não foi possível carregar as metas. {explain(goalsError)}</p>
+    <button className="text-primary" onClick={() => window.location.reload()}>Tentar novamente</button>
+    <button className="ml-4" onClick={handleLogout}>Sair</button>
+  </main>
 
   if (isUserLoading || !user || isGoalsLoading || !goals) {
     return (
@@ -136,6 +156,9 @@ export default function DashboardShell({ children }: { children: React.ReactNode
 
       <GoalsContext.Provider value={goals}>
         <main className="flex-1 p-4 md:p-8 max-w-7xl mx-auto w-full pb-32">
+          {profileError && <p role="alert" className="mb-4">Perfil pendente. {profileError}{" "}
+            <button className="underline" onClick={() => setRetry(n => n + 1)}>Sincronizar perfil</button>
+          </p>}
           {children}
         </main>
       </GoalsContext.Provider>
@@ -147,7 +170,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
         showTrigger={false} 
       />
       <AddContributionModal 
-        goals={goals}
+        goals={goals.filter(g => !g.archived)}
         open={isContributionModalOpen} 
         onOpenChange={setIsContributionModalOpen} 
         showTrigger={false} 
@@ -173,9 +196,9 @@ export default function DashboardShell({ children }: { children: React.ReactNode
           <div className="flex flex-col items-center justify-center -mt-10 md:-mt-8">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <div className="h-14 w-14 md:h-16 md:w-16 rounded-full bg-primary glow-primary flex items-center justify-center text-white border-4 border-background shadow-2xl active:scale-95 transition-all cursor-pointer">
+                <button aria-label="Ações rápidas" className="h-14 w-14 md:h-16 md:w-16 rounded-full bg-primary glow-primary flex items-center justify-center text-white border-4 border-background shadow-2xl active:scale-95 transition-all cursor-pointer">
                   <Plus className="h-7 w-7 md:h-8 md:w-8" />
-                </div>
+                </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="center" className="w-48 mb-4 glass-morphism border-white/10 text-white" sideOffset={10}>
                 <DropdownMenuLabel className="text-[10px] uppercase tracking-widest text-muted-foreground text-center">Ações Rápidas</DropdownMenuLabel>
@@ -196,7 +219,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
                   className="flex items-center gap-2 cursor-pointer focus:bg-primary/20"
                 >
                   <Coins className="h-4 w-4 text-primary" />
-                  <span>Novo Aporte</span>
+                  <span>Novo Aporte / Retirada</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -208,7 +231,7 @@ export default function DashboardShell({ children }: { children: React.ReactNode
             className="flex flex-col items-center gap-1 text-muted-foreground hover:text-primary aria-[current=page]:text-primary transition-all active:scale-90"
           >
             <Clock className="h-5 w-5 md:h-6 md:w-6" />
-            <span className="text-[8px] md:text-[9px] font-bold uppercase tracking-tighter">Aportes</span>
+            <span className="text-[8px] md:text-[9px] font-bold uppercase tracking-tighter">Histórico</span>
           </button>
         </div>
       </nav>

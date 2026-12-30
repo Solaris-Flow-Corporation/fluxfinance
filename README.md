@@ -47,3 +47,5 @@ O dashboard acompanha os saldos consolidados das metas. O histórico consulta 20
 - [Instalação da PWA, verificações e publicação pelo GitHub Actions](docs/operacao.md)
 - [Migração em centavos, saldos consolidados e regras do Firestore](docs/finance-p0.md)
 - [Modelo de dados](docs/backend.json)
+
+[Operações financeiras e publicação do P4](docs/confiabilidade.md)
