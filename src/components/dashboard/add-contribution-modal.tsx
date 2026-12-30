@@ -34,7 +34,8 @@ import {
 } from "@/components/ui/select"
 import { useToast } from "@/hooks/use-toast"
 import { useUser, useFirestore } from "@/firebase"
-import { addDoc, collection, serverTimestamp } from "firebase/firestore"
+import { recordPayment, type Payment } from "@/lib/contributions"
+import type { Goal } from "@/lib/finance"
 
 const formSchema = z.object({
   amount: z.string().min(1, "Valor é obrigatório"),
@@ -42,7 +43,7 @@ const formSchema = z.object({
 })
 
 interface AddContributionModalProps {
-  goals: any[]
+  goals: Goal[]
   open?: boolean
   onOpenChange?: (open: boolean) => void
   showTrigger?: boolean
@@ -53,6 +54,8 @@ export function AddContributionModal({ goals, open, onOpenChange, showTrigger = 
   const firestore = useFirestore()
   const [internalOpen, setInternalOpen] = React.useState(false)
   const [isSubmitting, setIsSubmitting] = React.useState(false)
+  const pending = React.useRef<Payment | null>(null)
+  const saving = React.useRef(false)
   const { toast } = useToast()
 
   const isOpen = open !== undefined ? open : internalOpen
@@ -74,7 +77,7 @@ export function AddContributionModal({ goals, open, onOpenChange, showTrigger = 
   }, [isOpen, form])
 
   function onSubmit(values: z.infer<typeof formSchema>) {
-    if (!user?.uid || !firestore) return
+    if (!user?.uid || !firestore || saving.current) return
 
     const amount = parseCents(values.amount)
     if (!Number.isSafeInteger(amount) || amount <= 0) {
@@ -82,33 +85,32 @@ export function AddContributionModal({ goals, open, onOpenChange, showTrigger = 
       return
     }
 
+    const { goalId } = values
+    if (pending.current?.goalId !== goalId || pending.current.amountCents !== amount) {
+      pending.current = { goalId, amountCents: amount, operationId: crypto.randomUUID() }
+    }
+    saving.current = true
     setIsSubmitting(true)
-    const contributionsRef = collection(firestore, "users", user.uid, "contributions")
-    
-    addDoc(contributionsRef, {
-      userId: user.uid,
-      goalId: values.goalId,
-      amountCents: amount,
-      date: serverTimestamp(),
-      createdAt: serverTimestamp(),
-    }).then(() => {
+    recordPayment(firestore, user.uid, pending.current).then(() => {
+      pending.current = null
       setIsOpen(false)
       toast({ title: "Aporte registrado!", description: "Seu progresso foi atualizado." })
     }).catch(error => {
       toast({
         variant: "destructive",
         title: "Não foi possível salvar",
-        description: error?.code === "permission-denied"
+        description: error instanceof RangeError ? error.message : error?.code === "permission-denied"
           ? "Verifique os dados e as permissões da sua conta."
           : "Confira sua conexão e tente novamente.",
       })
     }).finally(() => {
+      saving.current = false
       setIsSubmitting(false)
     })
   }
 
   return (
-    <Dialog open={isOpen} onOpenChange={setIsOpen}>
+    <Dialog open={isOpen} onOpenChange={open => { if (!saving.current) setIsOpen(open) }}>
       {showTrigger && (
         <DialogTrigger asChild>
           <Button className="bg-accent text-accent-foreground hover:bg-accent/90">

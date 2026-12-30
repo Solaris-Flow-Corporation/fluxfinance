@@ -45,6 +45,13 @@
           "type": "string",
           "description": "Name of the goal (e.g., 'New Car', 'Emergency Fund')."
         },
+        "contributedAmountCents": {
+          "type": "integer",
+          "description": "Sum of contributions, excluding the initial amount."
+        },
+        "lastOperationId": {
+          "type": "string"
+        },
         "targetAmountCents": {
           "type": "integer",
           "description": "The final amount the user wants to reach in cents."
@@ -69,6 +76,7 @@
         "id",
         "userId",
         "title",
+        "contributedAmountCents",
         "targetAmountCents",
         "initialAmountCents",
         "createdAt",
@@ -89,6 +97,10 @@
         },
         "userId": {
           "type": "string"
+        },
+        "operationId": {
+          "type": "string",
+          "description": "Document ID for idempotent deposits created since P1."
         },
         "amountCents": {
           "type": "integer"

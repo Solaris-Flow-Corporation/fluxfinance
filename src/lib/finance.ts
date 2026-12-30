@@ -1,6 +1,7 @@
 export type Goal = {
   id: string
   title: string
+  contributedAmountCents?: number
   createdAt?: unknown
   targetAmount?: number
   initialAmount?: number
@@ -58,11 +59,11 @@ export function formatContribution(entry: Contribution) {
   }
 }
 
-export function summarize(goals: Goal[], contributions: Contribution[]) {
+export function summarize(goals: Goal[], contributions?: Contribution[]) {
   const amounts = new Map<string, number>()
   let saved = 0
   let target = 0
-  for (const c of contributions) {
+  for (const c of contributions ?? []) {
     const amount = readCents(c.amountCents, c.amount)
     saved = checked(saved + amount)
     amounts.set(c.goalId, checked((amounts.get(c.goalId) ?? 0) + amount))
@@ -70,7 +71,11 @@ export function summarize(goals: Goal[], contributions: Contribution[]) {
   const rows = goals.map(goal => {
     const initial = readCents(goal.initialAmountCents, goal.initialAmount, true)
     const targetAmount = readCents(goal.targetAmountCents, goal.targetAmount)
-    const currentAmount = checked(initial + (amounts.get(goal.id) ?? 0))
+    const contributed = contributions
+      ? amounts.get(goal.id) ?? 0
+      : readCents(goal.contributedAmountCents, undefined, true)
+    const currentAmount = checked(initial + contributed)
+    if (!contributions) saved = checked(saved + contributed)
     saved = checked(saved + initial)
     target = checked(target + targetAmount)
     const isCompleted = currentAmount >= targetAmount

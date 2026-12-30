@@ -1,7 +1,7 @@
 
 "use client"
 
-import { formatMoney, summarize, type Goal, type Contribution } from "@/lib/finance"
+import { formatMoney, summarize, type Goal } from "@/lib/finance"
 import * as React from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Target, Wallet, Coins } from "lucide-react"
@@ -9,10 +9,9 @@ import { GoalsList } from "./goals-list"
 
 interface DashboardOverviewProps {
   goals: Goal[]
-  contributions: Contribution[]
 }
 
-export function DashboardOverview({ goals, contributions }: DashboardOverviewProps) {
+export function DashboardOverview({ goals }: DashboardOverviewProps) {
   const [mounted, setMounted] = React.useState(false)
 
   React.useEffect(() => {
@@ -21,15 +20,15 @@ export function DashboardOverview({ goals, contributions }: DashboardOverviewPro
 
   const totals = React.useMemo(() => {
     try {
-      return summarize(goals, contributions)
+      return summarize(goals)
     } catch (error) {
       if (error instanceof RangeError) return null
       throw error
     }
-  }, [goals, contributions])
+  }, [goals])
 
   if (!totals) {
-    return <p role="alert">Saldo indisponível. Há valores inválidos ou acima do limite. Confira os registros antes de fazer novos aportes.</p>
+    return <p role="alert">Saldo indisponível. Uma meta precisa de migração ou revisão dos valores. Confira os registros antes de fazer novos aportes.</p>
   }
 
   const formatCurrency = (value: number) => {

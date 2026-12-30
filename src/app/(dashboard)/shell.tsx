@@ -2,7 +2,7 @@
 "use client"
 
 import * as React from "react"
-import { useRouter } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { useUser, useAuth, useFirestore, useCollection, useMemoFirebase } from "@/firebase"
 import { Loader2, LogOut, Wallet, Plus, Home, Target, Coins, User as UserIcon, Settings, Clock } from "lucide-react"
 import { signOut } from "firebase/auth"
@@ -16,12 +16,18 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { DashboardOverview } from "@/components/dashboard/overview"
+import type { Goal } from "@/lib/finance"
 import { AddGoalModal } from "@/components/dashboard/add-goal-modal"
 import { AddContributionModal } from "@/components/dashboard/add-contribution-modal"
 import { ProfileSettingsModal } from "@/components/dashboard/profile-settings-modal"
 
-export default function DashboardPage() {
+const GoalsContext = React.createContext<Goal[]>([])
+export function useGoals() {
+  return React.useContext(GoalsContext)
+}
+
+export default function DashboardShell({ children }: { children: React.ReactNode }) {
+  const history = usePathname() === "/contributions"
   const { user, isUserLoading } = useUser()
   const auth = useAuth()
   const firestore = useFirestore()
@@ -39,16 +45,7 @@ export default function DashboardPage() {
     )
   }, [firestore, user?.uid])
 
-  const contributionsQuery = useMemoFirebase(() => {
-    if (!firestore || !user?.uid) return null
-    return query(
-      collection(firestore, "users", user.uid, "contributions"),
-      orderBy("date", "desc")
-    )
-  }, [firestore, user?.uid])
-
-  const { data: goals, isLoading: isGoalsLoading } = useCollection(goalsQuery)
-  const { data: contributions, isLoading: isContLoading } = useCollection(contributionsQuery)
+  const { data: goals, isLoading: isGoalsLoading } = useCollection<Goal>(goalsQuery)
 
   React.useEffect(() => {
     if (!isUserLoading && !user) {
@@ -65,7 +62,7 @@ export default function DashboardPage() {
     }
   }
 
-  if (isUserLoading || !user || isGoalsLoading || isContLoading) {
+  if (isUserLoading || !user || isGoalsLoading || !goals) {
     return (
       <div className="flex h-screen w-full items-center justify-center bg-background">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -135,9 +132,11 @@ export default function DashboardPage() {
         </div>
       </header>
 
-      <main className="flex-1 p-4 md:p-8 max-w-7xl mx-auto w-full pb-32 md:pb-8">
-        <DashboardOverview goals={goals || []} contributions={contributions || []} />
-      </main>
+      <GoalsContext.Provider value={goals}>
+        <main className="flex-1 p-4 md:p-8 max-w-7xl mx-auto w-full pb-32">
+          {children}
+        </main>
+      </GoalsContext.Provider>
 
       {/* Modais Controlados */}
       <AddGoalModal 
@@ -146,7 +145,7 @@ export default function DashboardPage() {
         showTrigger={false} 
       />
       <AddContributionModal 
-        goals={goals || []} 
+        goals={goals}
         open={isContributionModalOpen} 
         onOpenChange={setIsContributionModalOpen} 
         showTrigger={false} 
@@ -162,7 +161,8 @@ export default function DashboardPage() {
         <div className="max-w-[400px] w-full flex items-center justify-between gap-4">
           <button 
             onClick={() => router.push("/")}
-            className="flex flex-col items-center gap-1 text-primary transition-all active:scale-90"
+            aria-current={!history ? "page" : undefined}
+            className="flex flex-col items-center gap-1 text-muted-foreground hover:text-primary aria-[current=page]:text-primary transition-all active:scale-90"
           >
             <Home className="h-5 w-5 md:h-6 md:w-6" />
             <span className="text-[8px] md:text-[9px] font-bold uppercase tracking-tighter">Início</span>
@@ -202,7 +202,8 @@ export default function DashboardPage() {
 
           <button 
             onClick={() => router.push("/contributions")}
-            className="flex flex-col items-center gap-1 text-muted-foreground hover:text-primary transition-all active:scale-90"
+            aria-current={history ? "page" : undefined}
+            className="flex flex-col items-center gap-1 text-muted-foreground hover:text-primary aria-[current=page]:text-primary transition-all active:scale-90"
           >
             <Clock className="h-5 w-5 md:h-6 md:w-6" />
             <span className="text-[8px] md:text-[9px] font-bold uppercase tracking-tighter">Aportes</span>

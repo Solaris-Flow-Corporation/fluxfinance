@@ -40,3 +40,14 @@ test("histórico informa registros inválidos sem apresentá-los como saldo zero
   assert.equal(formatContribution({ amount: -1 }), "Valor inválido")
   assert.equal(formatContribution({ amountCents: 101 }), "+ R$ 1,01")
 })
+
+test("dashboard consolidado independe da página de aportes e conta só metas em andamento", () => {
+  const totals = summarize([
+    { id: "a", initialAmountCents: 10, contributedAmountCents: 90, targetAmountCents: 100 },
+    { id: "b", initialAmountCents: 1, contributedAmountCents: 49, targetAmountCents: 100 }
+  ])
+  assert.equal(totals.saved, 150)
+  assert.equal(totals.active, 1)
+  assert.equal(totals.target, 200)
+  assert.throws(() => summarize([{ id: "old", initialAmountCents: 0, targetAmountCents: 200 }]))
+})
