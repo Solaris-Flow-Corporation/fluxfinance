@@ -2,5 +2,5 @@
 import { config } from 'dotenv';
 config();
 
-// IA desativada conforme solicitação do usuário.
+// Os fluxos antigos de gastos continuam desativados. A análise de metas usa a rota /api/insights.
 // Os fluxos permanecem no diretório para referência, mas não são mais importados no Dashboard.

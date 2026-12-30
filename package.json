@@ -10,10 +10,11 @@
     "start": "next start",
     "lint": "eslint src --ext .ts,.tsx",
     "typecheck": "tsc --noEmit",
-    "test": "node --test tests/finance.test.mjs",
+    "test": "node --test tests/finance.test.mjs tests/reports.test.mjs",
     "test:rules": "node --test tests/rules.test.mjs",
     "migrate": "node scripts/migrate.mjs",
-    "test:pwa": "node --test tests/pwa.test.mjs"
+    "test:pwa": "node --test tests/pwa.test.mjs",
+    "test:reports": "node --test tests/report-browser.test.mjs"
   },
   "dependencies": {
     "@genkit-ai/google-genai": "^1.28.0",

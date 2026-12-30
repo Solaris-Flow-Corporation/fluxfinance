@@ -33,6 +33,7 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:pwa
+      - run: npx --yes firebase-tools@14.22.0 emulators:exec --only auth,firestore --project demo-flux-p0 "npm run test:reports"
 
   deploy:
     needs: verify

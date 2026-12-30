@@ -115,3 +115,19 @@ test("paginação usa o documento como desempate quando as datas coincidem", asy
   }
   assert.equal(new Set(ids).size, 43)
 })
+
+test("relatório inclui somente o intervalo solicitado e respeita o titular", async () => {
+  const { reportQuery } = await import("../src/lib/contributions.ts")
+  const start = new Date(2025, 11, 1)
+  const end = new Date(2026, 0, 1)
+  await env.withSecurityRulesDisabled(async context => {
+    const admin = context.firestore()
+    for (const [id, date] of [["start", start], ["end", end], ["before", new Date(+start - 1)]]) {
+      await setDoc(doc(admin, "users/carol/contributions/" + id), { date })
+    }
+  })
+  const own = env.authenticatedContext("carol").firestore()
+  const result = await getDocs(reportQuery(own, "carol", start, end))
+  assert.deepEqual(result.docs.map(d => d.id), ["start"])
+  await assertFails(getDocs(reportQuery(db, "carol", start, end)))
+})
